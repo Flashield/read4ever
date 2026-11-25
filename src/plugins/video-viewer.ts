@@ -2,16 +2,21 @@
    基础功能：播放/暂停、进度条跳转、时间显示、倍速、音量/静音、全屏、
    同目录/同压缩包内上一个/下一个、自动连播、重开续播（>3 秒才恢复，播完清除）、
    最小化到托盘仍播放（可选，仅托盘路径豁免暂停）。
+   播放窗口缩放（windowfit.ts）：按视频原生尺寸的 50%/100%/150%/200% 调整应用窗口
+   （100% = 像素 1:1），默认「适应窗口」不动窗口，每次打开都从适应窗口开始；
+   离开视频视图窗口还原，期间手动改窗口即让位回适应窗口；全屏下不可用，无边框照常。
    大文件：声明 wantsStream——本地文件、本地 zip 存储型条目与 SMB 远程普通文件走宿主 read4ever-stream://
    协议（HTTP Range 分块，2GB+ 不整读内存），流式失败（远程 zip 条目、压缩条目等）自动回退字节整读。
    移动端就绪（docs/iOS移植方案.md D3/D4）：<video playsinline>、纯点击交互、
-   触屏隐藏音量控件（iOS 音量由系统控制）、
+   触屏隐藏音量控件与播放窗口缩放入口（iOS 音量由系统控制；无可由应用调整的窗口）、
    全屏走宿主公共沉浸模块（fullscreen.ts）；自动播放被策略拒绝时静默停在首帧。
    多实例：视图态全部迁入 VideoView 类（每个标签页独立实例）；
    用户偏好（自动连播/倍速）保持模块级共享。 */
 import * as app from "../app";
 import { toggle as fsToggle } from "../fullscreen";
 import * as mediaDock from "../mediaDock";
+import { showDropdown } from "../dropdown";
+import * as windowFit from "../windowfit";
 import { activeViewId, instanceOf, pluginSetting, setPluginSetting } from "./registry";
 import type { MenuItemDef } from "../dropdown";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "./types";
@@ -29,6 +34,10 @@ const MIME: Record<string, string> = {
 };
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/* 播放窗口缩放档位（相对视频原生尺寸的倍数）；0 = 适应窗口（不动窗口） */
+const WIN_SCALES = [0.5, 1, 1.5, 2];
+const winScaleLabel = (k: number): string => (k === 1 ? "100%（原始大小）" : `${k * 100}%`);
 
 /* 固定设置（持久化于 settings.pluginSettings；模块级共享用户偏好） */
 let autoplayNext = pluginSetting<boolean>(PID, "autoplayNext", true);
@@ -82,6 +91,20 @@ function liveView(): VideoView | null {
   return inst instanceof VideoView ? inst : null;
 }
 
+/** 播放窗口缩放选项（顶栏下拉与插件菜单共用）；note 非空 = 当前不可用：全部禁用并在末尾说明 */
+function winScaleItems(cur: () => number, pick: (k: number) => void, note: string | null): MenuItemDef[] {
+  const items: MenuItemDef[] = [
+    { label: "适应窗口", checked: () => cur() === 0, disabled: !!note, action: () => pick(0) },
+    ...WIN_SCALES.map((k) => ({
+      label: winScaleLabel(k),
+      checked: () => cur() === k,
+      disabled: !!note,
+      action: () => pick(k),
+    })),
+  ];
+  return note ? [...items, { sep: true }, { label: note, disabled: true }] : items;
+}
+
 const baseName = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() || p;
 
 const extMime = (p: string): string => {
@@ -119,6 +142,7 @@ class VideoView implements PluginViewInstance {
   /** 流式失败后的自愈重试标记（每路径每次失败至多重试一次；元数据成功加载即重置） */
   private streamRetried = new Set<string>();
   private activeVisible = false; // 仅激活 tab 的实例响应键盘
+  private winScale = 0; // 播放窗口缩放档位（0 = 适应窗口）：每次打开从适应窗口开始，不跨会话保留
 
   /* ========== DOM 查询（实例面板内） ========== */
 
@@ -239,9 +263,114 @@ class VideoView implements PluginViewInstance {
     return !!this.video && !this.video.paused && !this.video.ended;
   }
 
-  /** 仅激活 tab 的实例接收全局事件（键盘）；后台实例挂起 */
+  /** 仅激活 tab 的实例接收全局事件（键盘）；后台实例挂起。
+   *  切走时还原播放窗口缩放借用的窗口；切回带档位的视频按档位重新借用。 */
   setActive(on: boolean): void {
     this.activeVisible = on;
+    if (on) this.applyWinScale();
+    else windowFit.release(this);
+  }
+
+  /* ========== 播放窗口缩放（引擎见 windowfit.ts） ========== */
+
+  /** 视频原生尺寸（像素）；元数据未就绪返回 null */
+  private nativeSize(): { w: number; h: number } | null {
+    const v = this.video;
+    return v && v.videoWidth > 0 && v.videoHeight > 0 ? { w: v.videoWidth, h: v.videoHeight } : null;
+  }
+
+  getWinScale(): number {
+    return this.winScale;
+  }
+
+  /** 选档位：0 = 适应窗口（立即还原窗口）；元数据未就绪时提示并保持原档位 */
+  setWinScale(k: number): void {
+    if (k !== 0 && !this.nativeSize()) {
+      app.toast("视频尺寸未就绪，稍后再试");
+      return;
+    }
+    this.winScale = k;
+    if (k === 0) windowFit.release(this);
+    else this.applyWinScale();
+    this.syncVideoScale();
+    this.syncWinScaleUI();
+  }
+
+  /** 档位下让画面随舞台放大到「视频 × 档位」（默认样式只限制不放大，大档位下画面会原尺寸居中）。
+   *  上限由内联 max-width/max-height 给出：被屏幕钳制或受窗口最小尺寸限制时舞台比目标大，
+   *  画面也不会超过档位。适应窗口恢复默认样式。 */
+  private syncVideoScale(): void {
+    const v = this.video;
+    const n = this.nativeSize();
+    if (this.winScale > 0 && n) {
+      const dpr = window.devicePixelRatio || 1; // 画面 CSS 尺寸 × 它 = 物理像素，与引擎同一口径
+      v!.classList.add("vv-video-scaled");
+      v!.style.maxWidth = `${(n.w * this.winScale) / dpr}px`;
+      v!.style.maxHeight = `${(n.h * this.winScale) / dpr}px`;
+    } else if (v) {
+      v.classList.remove("vv-video-scaled");
+      v.style.maxWidth = "";
+      v.style.maxHeight = "";
+    }
+  }
+
+  /** 按当前档位调整窗口（仅激活视图；适应窗口不动窗口）。
+   *  选档位、换视频、切回本视图后各调一次；进出无边框/侧栏开合的补算由引擎自己对账。 */
+  private applyWinScale(): void {
+    const n = this.nativeSize();
+    const stage = this.q<HTMLElement>(".vv-stage");
+    const k = this.winScale;
+    if (k === 0 || !n || !stage || !this.activeVisible) return;
+    windowFit
+      .fit({
+        token: this,
+        stage,
+        contentW: n.w,
+        contentH: n.h,
+        factor: k,
+        onTakeover: () => {
+          if (this.winScale === 0) return;
+          this.winScale = 0; // 用户手动改了窗口尺寸：静默切回适应窗口
+          this.syncVideoScale();
+          this.syncWinScaleUI();
+        },
+      })
+      .then((r) => {
+        if (r.clamped) app.toast("超出屏幕，窗口已按屏幕可用大小调整");
+      })
+      .catch((e) => {
+        console.error("[video] 播放窗口缩放失败:", e);
+        app.toast("播放窗口调整失败");
+        if (this.winScale === k) this.setWinScale(0); // 没调成：档位不留在界面上
+      });
+  }
+
+  private syncWinScaleUI(): void {
+    const btn = this.q<HTMLElement>('button[data-act="winsize"]');
+    if (!btn) return;
+    btn.textContent = this.winScale === 0 ? "适应窗口" : `${this.winScale * 100}%`;
+    btn.title =
+      this.winScale === 0
+        ? "播放窗口：适应窗口（不动窗口）。点击可按视频原始尺寸调整窗口"
+        : `播放窗口：${winScaleLabel(this.winScale)}。点击切换`;
+  }
+
+  /** 顶栏下拉；全屏下窗口尺寸归系统管，选项禁用 */
+  private showWinScaleMenu(anchor: HTMLElement): void {
+    const r = anchor.getBoundingClientRect();
+    showDropdown(
+      [
+        { label: "播放窗口", disabled: true },
+        { sep: true },
+        ...winScaleItems(
+          () => this.winScale,
+          (k) => this.setWinScale(k),
+          app.isFullscreen() ? "全屏下不可用" : null
+        ),
+      ],
+      r.left,
+      r.bottom + 4
+    );
   }
 
   private toggleMute(btn: HTMLElement): void {
@@ -363,6 +492,7 @@ class VideoView implements PluginViewInstance {
         <button data-act="mute" title="静音">🔊</button>
         <input class="vv-volume" type="range" min="0" max="1" step="0.05" value="1" title="音量（↑/↓）" />
         <span class="vv-sep"></span>
+        <button data-act="winsize" class="vv-winsize" title="播放窗口">适应窗口</button>
         <button data-act="fs" title="全屏（F）">⛶</button>
         <button data-act="close" title="关闭视频，回到文本">✕</button>
       </div>
@@ -383,6 +513,7 @@ class VideoView implements PluginViewInstance {
         case "next": void this.nav(1); break;
         case "play": this.ctx?.togglePlayback(); break; // 走宿主入口：暂停×无边框联动统一生效
         case "mute": this.toggleMute(btn); break;
+        case "winsize": this.showWinScaleMenu(btn); break;
         case "fs": void this.toggleFullscreen(); break;
         case "close": this.ctx?.closeView(); break;
       }
@@ -426,6 +557,8 @@ class VideoView implements PluginViewInstance {
       if (p) this.streamRetried.delete(p); // 新一轮请求真拿到数据：恢复一次重试机会
       if (this.mdDur && this.video) this.mdDur.textContent = fmtTime(this.video.duration);
       this.syncStatus();
+      this.syncVideoScale();
+      this.applyWinScale(); // 连播/手动换到分辨率不同的视频：按新视频原生尺寸重算
     });
 
     const syncPlayBtn = () => {
@@ -466,6 +599,7 @@ class VideoView implements PluginViewInstance {
     });
 
     window.addEventListener("keydown", this.onKey);
+    this.syncWinScaleUI();
   }
 
   /** 媒体坞会话控件：完整控制行（播放/进度/时间），由 dock 负责挂载/摘除。
@@ -517,6 +651,7 @@ class VideoView implements PluginViewInstance {
   }
 
   deactivate(): void {
+    windowFit.release(this); // 视图关闭：还原播放窗口缩放借用的窗口
     this.saveCurrentPosition(); // 关视图：落盘位置
     persistPositions();
     mediaDock.detach(this.viewId); // registry closeView 亦会 detach，此处幂等兜底
@@ -584,6 +719,17 @@ function menu(): MenuItemDef[] {
         })),
     },
     {
+      label: "播放窗口",
+      children: () => {
+        const v = liveView();
+        return winScaleItems(
+          () => v?.getWinScale() ?? 0,
+          (k) => v?.setWinScale(k),
+          app.isFullscreen() ? "全屏下不可用" : v ? null : "没有正在查看的视频"
+        );
+      },
+    },
+    {
       label: "最小化托盘仍播放",
       checked: () => trayKeepPlaying,
       action: () => {
@@ -600,9 +746,9 @@ function menu(): MenuItemDef[] {
 export const videoViewerPlugin: Read4EverPlugin = {
   id: PID,
   name: "视频查看",
-  version: "1.5.0",
+  version: "1.6.0",
   description:
-    "播放常见视频格式（含 zip 内视频）：播放/暂停、进度条跳转、倍速、音量/静音、全屏，同目录/同压缩包内上一个/下一个与自动连播，重开自动续播上次位置（>3 秒才恢复，播完清除），可选「最小化托盘仍播放」托盘后台续播；2GB+ 大文件走宿主流式协议按需分块（本地文件、本地 zip 存储型条目与 SMB 远程普通文件；远程 zip 条目回退整读）；支持多标签页多实例",
+    "播放常见视频格式（含 zip 内视频）：播放/暂停、进度条跳转、倍速、音量/静音、全屏，播放窗口缩放（按视频原始尺寸的 50%/100%/150%/200% 调整窗口，默认适应窗口，无边框下照常），同目录/同压缩包内上一个/下一个与自动连播，重开自动续播上次位置（>3 秒才恢复，播完清除），可选「最小化托盘仍播放」托盘后台续播；2GB+ 大文件走宿主流式协议按需分块（本地文件、本地 zip 存储型条目与 SMB 远程普通文件；远程 zip 条目回退整读）；支持多标签页多实例",
   extensions: EXTENSIONS,
   wantsStream: true,
   trayPlaybackExempt: () => trayKeepPlaying,

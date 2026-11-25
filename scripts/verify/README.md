@@ -9,8 +9,13 @@
 | `verify_drag_sysopen.py` | 拖拽多文件打开（悬停提示/跳过提示/批量规则/上限）与演示模式的系统拖拽模拟 | `npm run dev` 后 `python3 -I scripts/verify/verify_drag_sysopen.py` |
 | `verify_tab_menu.py` | 标签右键菜单三项与文件夹栏定位（本地/远程/失败提示） | 同上 |
 | `e2e_sysopen.sh <二进制>` | 真实二进制的系统打开请求：冷启动参数、第二实例转发、重启先恢复再打开 | `npm run build && cd src-tauri && cargo build && bash scripts/verify/e2e_sysopen.sh "$PWD/target/debug/Read4Ever"` |
+| `verify_windowfit.mjs` | 播放窗口缩放引擎（src/windowfit.ts）：档位窗口调用序列、借用还原与视频间交接、手动改窗口的接管判定、进出无边框重算、全屏挂起/续上、最大化恢复、超屏钳制、跨缩放比重算 | `node scripts/verify/verify_windowfit.mjs`（esbuild 打包引擎 + 假窗口假 DOM 在 node 内跑，不起 dev 服务器） |
+| `verify_video_winsize.py` | 视频插件「播放窗口缩放」接线：顶栏下拉与插件菜单、元数据未就绪提示、档位随视图保留、重新打开回适应窗口、全屏下禁用、档位下画面随舞台放大 | 同前两个浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_video_winsize.py` |
 
 ## 已知坑（脚本已绕开，改脚本前先读）
+
+- **本机 Chromium 与 WebKitGTK 都没有 H.264 解码器**：mp4 演示内容出不了元数据——正好用作「未就绪」场景；其余场景往 `<video>` 实例注入 `videoWidth/videoHeight`（defineProperty）。真实解码验证用 Xvfb 跑桌面二进制 + ffmpeg 生成样本。
+- **真窗口手测（Xvfb + xfwm4）**：xdotool 合成「按下拖边缘」会卡死 xfwm4（WM 持有抓取等真实输入）；改用 `xdotool windowsize` 等从外部改窗口等价验证。`GDK_SCALE=2` 下点击偏移要乘缩放比。WebKitGTK 远程检查器（WEBKIT_INSPECTOR_SERVER）连上即被关、拿不到目标列表，别指望 CDP。
 
 - **先重启 dev 服务器再跑**：vite 服务器经历过文件编辑后，页面里 `import("/src/app.ts")` 会拿到未 boot 的第二实例（`state.store` 为 null）——失效模块带 `?t=` 与裸 URL 分叉，与页面是否新加载无关。重启后裸 import 与 boot 同实例。
 - **本 Chromium 合成拖拽缺陷**：`DataTransfer` 连次 `items.add(File)` 会合并成一个逗号拼接名的文件，且 `files` 属性不可用 `defineProperty` 遮蔽。多文件批量用 `DROP_DIRECT` 直调 `app.openExternalPaths`（映射同 mock 适配器），单文件派发真实 DragEvent 锻炼适配器。

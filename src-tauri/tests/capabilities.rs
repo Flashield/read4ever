@@ -14,6 +14,9 @@ const REQUIRED: &[&str] = &[
     "core:window:allow-set-decorations",   // fullscreen.ts 无边框模式
     "core:window:allow-set-always-on-top", // fullscreen.ts 窗口置顶
     "core:window:allow-set-position",      // fullscreen.ts 无边框自管拖窗
+    "core:window:allow-set-size",          // windowfit.ts 播放窗口缩放
+    "core:window:allow-maximize",          // windowfit.ts 借用前是最大化窗口：离开视频视图时恢复
+    "core:window:allow-unmaximize",        // windowfit.ts 最大化窗口按视频尺寸缩放前先还原
     "core:window:allow-start-dragging",    // 预留（tao start_dragging）
 ];
 
