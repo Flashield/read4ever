@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "build:plugins": "node scripts/build-plugins.mjs",
-    "gen:simptrad": "node scripts/gen-simp-trad.mjs"
+    "gen:simptrad": "node scripts/gen-simp-trad.mjs",
+    "check:terms": "node scripts/check-terms.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

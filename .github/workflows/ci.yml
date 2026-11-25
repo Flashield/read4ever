@@ -1,0 +1,73 @@
+# Read4Ever 推送门禁：轻量检查（不打包）。push/PR 到 main 时触发，与 release.yml（发版 tag 触发）互补。
+# 动机：cfg 门控的平台代码（macOS/Windows 专属分支）在 Linux 开发机上无法编译验证
+# （objc2 系 crate 要苹果工具链），E0638 类错误只能靠三平台 cargo check 在这里拦下。
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: # 纯文档改动不跑
+      - '**/*.md'
+  pull_request:
+    branches: [main]
+  workflow_dispatch: # 允许在 Actions 页面手动触发
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true # 同分支新推送取消旧运行
+
+jobs:
+  # 三平台 cargo check：专拦 cfg 门控分支的编译错（如 macOS 的 non_exhaustive 匹配漏 ..）
+  check:
+    strategy:
+      fail-fast: false # 某平台失败不取消其余平台
+      matrix:
+        platform: [macos-latest, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          cache-on-failure: true
+      - name: 安装 Linux 系统依赖
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: 安装前端依赖并构建
+        run: npm ci && npm run build # generate_context! 编译期要读 frontendDist（dist/）
+      - name: Rust 检查
+        working-directory: src-tauri
+        run: cargo check --locked
+
+  # Linux：Rust 全量测试 + 词汇表用词检查
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安装 Linux 系统依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+          cache-on-failure: true
+      - name: 安装前端依赖并构建
+        run: npm ci && npm run build # cargo test 编译 lib 同样要 dist/
+      - name: Rust 全量测试
+        working-directory: src-tauri
+        run: cargo test --locked
+      - name: 词汇表用词检查
+        run: npm run check:terms

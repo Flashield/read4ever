@@ -1517,7 +1517,7 @@ export async function boot(): Promise<void> {
   const { audioViewerPlugin } = await import("./plugins/audio-viewer");
   plugins.register(audioViewerPlugin);
   plugins.setEnabledMap(s.plugins);
-  // 外部插件（.rbplugin 包）在内置插件注册完成后加载；失败只记入插件面板
+  // 外部插件（.rbplugin 包）在内置插件注册完成后加载；失败只记入插件管理面板
   const { loadExternalPlugins, initPluginLoader } = await import("./plugins/loader");
   await loadExternalPlugins();
   initPluginLoader();
@@ -1591,7 +1591,7 @@ export async function boot(): Promise<void> {
     .catch(() => {});
 }
 
-/* 拖拽打开：拖着外部文件悬在窗口上时显示整窗提示，松手后整批交给 openExternalPaths。
+/* 拖拽打开：拖着文件悬在窗口上时显示整窗提示，松手后整批交给 openExternalPaths。
    只响应系统级拖拽——应用内部的网页拖动（如音频列表排序）不产生这些事件 */
 async function initDragDrop(): Promise<void> {
   try {
