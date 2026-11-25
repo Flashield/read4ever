@@ -128,7 +128,7 @@ pub fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
             submit_urls(app, &urls);
         }
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { has_visible_windows } => {
+        tauri::RunEvent::Reopen { has_visible_windows, .. } => {
             if !has_visible_windows {
                 crate::commands::show_main_from_tray(app);
             }
