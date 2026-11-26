@@ -10,13 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /* 误报白名单：[词, 允许出现的路径前缀（相对仓库根，/ 分隔）] */
-const ALLOWED = [
-  // iOS 两份 WIP 文档早于词汇表，「已授权文件夹/信任目录」是它们记录的旧称，不回改
-  ["已授权文件夹", "docs/spec/iOS移植方案.md"],
-  ["已授权文件夹", "docs/adr/0002-ios"],
-  ["信任目录", "docs/spec/iOS移植方案.md"],
-  ["信任目录", "docs/adr/0002-ios"],
-];
+const ALLOWED = [];
 
 const glossary = readFileSync(join(root, "GLOSSARY.md"), "utf8");
 

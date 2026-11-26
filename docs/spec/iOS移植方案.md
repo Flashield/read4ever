@@ -1,44 +1,50 @@
 # Read4Ever iOS 版移植方案
 
-> 日期：2026-10-26　|　状态：已定稿，待实施
-> 决策：**续用 Tauri 2** 框架做 iOS 版（`tauri ios init` 路径），Rust 核心 100% 复用，前端复用 + 移动端适配，首版完整功能对等。
+> 状态：已定稿，实施中。功能实现现状以 README 与 git 历史为准，本文件只承载设计决策与实施计划。
+> 路线：**续用 Tauri 2**（`tauri ios init` 路径）：Rust 核心 100% 复用，前端复用 + 移动端适配，首版目标为 **2026-11-06 复审范围的完整功能对等**——此后桌面新增的多标签页、媒体坞、设置中心等功能随共享前端自然带入并保证可用，其触屏专项适配不在本方案（后续另立方案）。
+> 修订：2026-10-26 定稿 → 2026-11-06 复审裁决（文件模型改双通道、新增 D7–D12，均已并入正文）→ 2026-11-26 统一重写（消除两稿叠加的行内注记，以仓库现状仲裁）。
 
-## 1. 背景与前提
+## 1. 背景与约束
 
-Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）。本方案规划 iOS 版本的技术路线与实施阶段。
-
-已确认的约束：
+Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）。本方案规划 iOS 版的技术路线与实施阶段。已确认约束：
 
 - **有 Mac 可用**（Xcode 编译/签名在 Mac 完成；日常开发在 Linux，仓库经 SyncProjects 同步）
 - **分发**：先个人 Apple ID 自签装自己 iPhone（7 天重签可接受），后期考虑 App Store
 - **UI**：复用 vanilla TS 前端 + 移动端适配，不重写
 
-为什么选 Tauri 而非 Capacitor / SwiftUI 重写：
+选 Tauri 而非 Capacitor / SwiftUI 重写的理由：
 
 - 核心资产全在 Rust（容错 ZIP 读取器 `zipfile.rs`、编码检测链 `encoding.rs`、硬换行重排 `reorder.rs`）——换 Capacitor 需全部重写；SwiftUI 则 UI 层双端永久双维护
 - 项目已移动就绪：Tauri 2.12.5、`crate-type` 含 `staticlib/cdylib`、`#[cfg_attr(mobile, tauri::mobile_entry_point)]` 已就位
 - 后端通信收敛在 `api.ts`，`mock_backend.ts` 已提供后端抽象，前端无框架包袱
 
-## 2. 已验证的平台事实（含两个纠错）
+## 2. 平台事实（2026-11-06 实测，含两条纠错）
 
-- Tauri 2 iOS 官方稳定支持；需 macOS + 完整 Xcode + rustup targets（`aarch64-apple-ios`、`aarch64-apple-ios-sim`）
+- Tauri 2 官方稳定支持 iOS；需 macOS + 完整 Xcode + rustup targets（`aarch64-apple-ios`、`aarch64-apple-ios-sim`）
 - `tauri-plugin-dialog` 在 iOS：
-  - `open()` 文件选择**可用**，但 Swift 侧把所选文件拷到 `Library/Caches`（**可被系统清除**，必须尽快导入拷贝）
-  - `directory:true` 目录选择**硬性不支持**（返回 `FolderPickerNotImplemented`）
-  - `save()` **已实现**（DialogPlugin.swift:138，导出模式 picker；写回语义待真机 spike）
-- iOS 编译阻断点：`tauri` 的 `tray-icon` feature 与 `trash` crate（需 target 门控）
-- 前端目前无任何平台检测（`main.ts` 仅查 `__TAURI_INTERNALS__` 区分 mock 模式）
+  - `open()` 可选文件，但所选文件被 Swift 侧拷到 `Library/Caches`（**可被系统清除**，必须尽快导入拷贝）
+  - `directory:true` **硬性不支持**（`FolderPickerNotImplemented`）
+  - `save()` 已实现（导出模式 picker；写回语义待真机 spike S2）
+- iOS 编译卡点现状：`trash` crate 与 `lib.rs` 托盘/菜单未门控。其余均已就绪——**纠错一**：2026-10-26 记录的 objc2 卡点不存在，objc2 全系（含 objc2-ui-kit 0.3.2）已可编译；**纠错二**：`tray-icon` feature 由 tauri 内部按 desktop 门控，对 mobile 无害，无需处理
+- `RunEvent::Opened { urls }` 在 tauri 2.12.5 存在——Files.app「用其他应用打开」的原地 URL 事件通道可用（D2 通道二的依据）
+- 环境现状：iOS 模拟器 runtime 未安装（需 `xcodebuild -downloadPlatform iOS` 或 Xcode Settings→Platforms，数 GB 下载）；rust target 仅装 `aarch64-apple-ios-sim`（真机 target 待 Phase 5）；`gen/apple` 未初始化；`icons/ios/` 已生成可复用
 
 ## 3. 核心设计决策
 
 | # | 决策 | 要点 |
 |---|---|---|
-| D1 | 路径间接层放 Rust 不放 TS | 新模块 `src-tauri/src/pathmap.rs`：`to_stored/to_abs`。桌面恒等映射（零迁移零回归）；iOS 存相对 `Documents/` 的路径（容器路径每次启动变化，相对路径免疫）。前端继续把路径当**不透明令牌**，`types.ts`↔`store.rs` 结构不变（AGENTS.md 同步规则不受影响） |
-| D2 | 导入即拷贝（不用 security-scoped bookmarks） | iOS 书库根 `<container>/Documents/Read4Ever/`。多选文件落 `Inbox/`；保留目录结构走"文件"App 拖文件夹（`UIFileSharingEnabled` 免费获得）。`find_next/find_prev` 遍历导入副本的父目录，逻辑不变 |
-| D3 | 布局用 CSS 媒体查询，行为用平台助手 | `@media ((hover:none) and (pointer:coarse)), (max-width:760px)` 决定布局——手机布局可在 Linux 浏览器（`npm run dev` + 设备模拟）完整调试；JS 只门控行为 |
-| D4 | 全屏策略 | 桌面保留 `document.requestFullscreen()`；移动端 CSS 沉浸模式（`body.immersive`）（2026-10-28 起退役：桌面与触屏统一走 fullscreen.ts 公共沉浸模块 body.fs-immersive） |
-| D5 | 移除死插件 | `tauri-plugin-fs`/`tauri-plugin-opener` JS 侧从未调用，删除以减依赖面与权限面 |
-| D6 | 回收站 | 桌面 `trash::delete`；移动端移入 `<app_data_dir>/Trash/` |
+| D1 | 路径间接层放 Rust 不放 TS | 新模块 `src-tauri/src/pathmap.rs`：`to_stored/to_abs`。桌面恒等映射（零迁移零回归）；iOS **书库导入**文件存相对 `Documents/` 的路径（容器路径每次启动变化，相对路径免疫）；**原地文件**路径恒等存储（不在沙盒容器内，跨启动稳定），凭据还原见 D2。前端继续把路径当**不透明令牌**，`types.ts`↔`store.rs` 结构不变 |
+| D2 | 文件模型=双通道：书库导入 + 原地授权凭据 | **通道一（导入）**：应用内选择器选文件/选目录=导入管线拷入书库 `<container>/Documents/Read4Ever/`——dialog 的 iOS `open()` 只给 Caches 副本、`directory:true` 硬性不支持，拷贝是唯一可靠路线；多选落 `Inbox/`；`find_next/find_prev` 遍历导入副本父目录，逻辑不变。**通道二（原地）**：Files.app「用 Read4Ever 打开」→ `RunEvent::Opened` 收原文件 URL，不拷贝，落**授权凭据**（security-scoped bookmark）持久化到独立文件 `bookmarks.dat`（read4ever.json 零新增字段）；重启后凭凭据还原访问，历史/书签/恢复上次阅读位置（含续播/续读）对原地文件跨启动成立。细则见 docs/adr/0002 |
+| D3 | 布局用 CSS 媒体查询，行为用平台助手 | 布局范式由媒体查询决定——手机布局可在 Linux 浏览器（`npm run dev` + 设备模拟）完整调试；JS 只门控行为。断点具体条件见 D7（尺寸管布局范式、pointer/hover 管触控行为，两层不冲突） |
+| D4 | 全屏与沉浸统一走公共模块 | 桌面与触屏统一走 `fullscreen.ts` 公共沉浸模块（`body.fs-immersive`），移动端不另设机制——触屏下 `requestFullscreen` 被拒时公共模块自动降级 CSS 沉浸，行为已内置，iOS 零新增 |
+| D5 | 移除死插件 | `tauri-plugin-fs`/`tauri-plugin-opener` JS 侧从未调用，删除以减依赖面与权限面（已完成） |
+| D6 | 回收站 | 桌面 `trash::delete`；移动端移入 `<app_data_dir>/Trash/`，Phase 1 直接正式实现（复用 `unique_child` 冲突编号，核心逻辑抽宿主可测纯函数+单测） |
+| D7 | 布局断点=尺寸双条件 | 桌面布局条件=宽≥900px **且** 高≥600px（iPad 全方向桌面布局；iPhone 全方向移动布局，横屏 ~430px 高不误入）；触控微调沿用 `(hover:none) and (pointer:coarse)` 既有媒体块 |
+| D8 | iPhone 菜单收纳=紧凑顶条+汉堡全屏抽屉 | 顶部窄条 + 汉堡展开全屏菜单抽屉（复用 MENUS 与 dropdown 渲染）；桌面专属项（隐藏到托盘/退出）在移动菜单隐藏，后端 `hide_to_tray`/`exit_app` 加 iOS no-op 分支（命令注册保持两端一致） |
+| D9 | 触屏阅读手势=合并方案 | 中央点按=自动滚屏开/停（ReadBook 灵魂；手指滑动期间自动滚屏挂起、松手恢复）；页模式下左/右 1/3 点按=翻/上翻；横滑≈60px=上/下一个文件；长按≈500ms（位移阈值，空选区）+ 原生 `contextmenu` 双通道=上下文菜单；沉浸模式入口移到工具栏/菜单按钮 |
+| D10 | 最低 iOS 16.0 | 部署目标 16.0；identifier 沿用 `com.zhuangbin.read4ever`；iOS 图标已生成；模拟器为主验证，真机签名入口按个人免费 Apple ID 预留 |
+| D11 | 插件查看器触屏手势补齐 | 图片查看器加双指捏合缩放 + 双击切换适应；音频播放列表改长按 + pointer 拖动重排（HTML5 DnD 在 WKWebView 触屏不可靠）；视频已 playsinline + 触屏 CSS 覆盖，零改动 |
+| D12 | 屏幕常亮 iOS 落地 | `wake.rs` 加 iOS 分支：objc2-ui-kit（Cargo 以 `cfg(target_os = "ios")` 门控引入）设 `UIApplication.idleTimerDisabled`，经 `run_on_main_thread`；命令签名与前端零改动，真机验证在 Phase 5 |
 
 ## 4. 实施阶段
 
@@ -46,61 +52,65 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 **Rust：**
 
-1. `src-tauri/Cargo.toml`：`tray-icon` feature 与 `trash` 移到 `[target.'cfg(not(any(target_os="android", target_os="ios")))'.dependencies]`（官方推荐写法）；删除 `tauri-plugin-opener`、`tauri-plugin-fs`
-2. `src-tauri/src/lib.rs`：托盘构建整体 `#[cfg(desktop)]` 包裹；`on_window_event` 的 CloseRequested→隐藏到托盘加桌面门控；移除 opener/fs 的 `.plugin()` 注册
-3. `src-tauri/src/commands.rs`：`hide_to_tray`/`show_from_tray`/`exit_app` 体加 `cfg!(desktop)`（注册保持无条件，两端命令表一致）；`trash_path` 移动端临时 `fs::remove`（Phase 4 换正式方案）；**新增 `get_platform()` 命令**（platform/desktop/mobile/documentsDir，前端唯一平台事实来源）
-4. `src-tauri/capabilities/default.json`：删 `opener:default`、`fs:default`
+1. `src-tauri/Cargo.toml`：`trash` 移入既有桌面三平台门控表（`cfg(any(linux, macos, windows))` 长格式，与 keepawake/single-instance 同表；wake.rs 约定不用 cfg(desktop)，也不采用官方 `cfg(not(android|ios))` 写法）；新增 iOS 门控表 `cfg(target_os = "ios")` 引 objc2-ui-kit（D12）；`tray-icon` 无需处理（§2 纠错二）；opener/fs 依赖已移除（D5 已完成，跳过）
+2. `src-tauri/src/lib.rs`：托盘/菜单 use 与 setup 构建按桌面三平台长格式门控（与 Cargo 门控严格一致）；`on_window_event` 的 CloseRequested→隐藏到托盘同门控
+3. `src-tauri/src/commands.rs`：`hide_to_tray`/`exit_app` 体加平台门控（iOS no-op；注册保持无条件，两端命令表一致）；`trash_path` 移动端正式实现（D6）；`uninstall_plugin` 移动端直接 `fs::remove_dir_all`；**新增 `get_platform()` 命令**（platform/desktop/mobile/documentsDir，前端唯一平台事实来源）
+4. `src-tauri/capabilities/default.json`：删 `opener:default`、`fs:default`（已完成）
 
 **前端：**
 
 5. 新 `src/platform.ts`（~40 行）：`detectPlatform()`（UA 兜底 + invoke get_platform），设 `body.classList`；含 `stripFileScheme()`（iOS picker 返回 `file://` 前缀）
 6. `src/api.ts`：picker 结果过 `stripFileScheme`
-7. `src/app.ts`：`boot()` 首行 `await detectPlatform()`；移动端跳过 `initDragDrop()`（app.ts:1018）；`hideToTray`/`exitApp` 桌面门控
+7. `src/app.ts`：`boot()` 首行 `await detectPlatform()`；移动端跳过 `initDragDrop()`；`hideToTray`/`exitApp` 桌面门控
 8. `src/shortcut.ts`：`T`/Ctrl+Q 桌面门控
 9. `index.html` viewport 加 `viewport-fit=cover`；`src/styles.css` 菜单栏/工具栏/状态栏加 `env(safe-area-inset-*)`
 10. `package.json` 加 `ios:dev`/`ios:build`/`ios:open` scripts
 
-**Mac 一次性操作**：`rustup target add aarch64-apple-ios aarch64-apple-ios-sim` → `npm run tauri ios init` → 模拟器 `ios dev`。`.gitignore` 提交 `gen/apple` 但排除 `xcuserdata/`、`*.xcuserstate`、`build/`、`DerivedData/`
+**Mac 一次性操作**：`rustup target add aarch64-apple-ios-sim`（真机 target Phase 5 再装）→ `npm run tauri ios init` → Info.plist：部署目标 16.0（D10）、`UIFileSharingEnabled=true`、`LSSupportsOpeningDocumentsInPlace=true` + `CFBundleDocumentTypes`（文本/zip/epub——D2 通道二的原地声明提前到本阶段，事件管线在 Phase 2）、显示名 Read4Ever、方向支持 → 安装 iOS 模拟器 runtime（数 GB 下载，执行前单独征询）→ 模拟器 `ios dev`。`.gitignore` 提交 `gen/apple` 但排除 `xcuserdata/`、`*.xcuserstate`、`build/`、`DerivedData/`
 
 **验证**：Linux `cargo check --target aarch64-apple-ios-sim`（无需 Xcode 的最便宜门禁）+ `cargo test` + `npm run build` + 浏览器 mock + 桌面 `tauri dev` 回归；Mac 模拟器拖入样例 zip → 打开 → GB18030 正确解码。
 
 **内嵌 4 个 30 分钟 spike**：(a) iOS `open()` 返回串确切格式；(b) `.rbplugin` 经 Caches 副本能否被 Rust 直读；(c) `save()` 选"我的 iPhone"目标是否可写；(d) 扩展名过滤器在 iOS UTType 下是否生效。
 
-### Phase 2 — 文件模型重构：沙盒相对路径 + 导入管线
+### Phase 2 — 文件模型重构：书库相对路径 + 双通道
 
 1. 新 `src-tauri/src/pathmap.rs`：`stored_from`/`abs_from`（base=None 恒等）+ `mobile_base()`（iOS/Android 取 `Documents/Read4Ever`，桌面 None）+ 单测 `tests/pathmap.rs`
 2. `commands.rs` 14 个路径命令机械接线（入参 `to_abs`、出参 `to_stored`）：open/read/save/edit/find/list/trash/move/rename/make_dir；`read_zip_entry` 的 `"zip::entry"` 组合串用存储路径构建 → 历史/书签跨容器路径变化可回放
 3. 新增 `import_files(paths, dest) -> Vec<String>`：拷入 `Documents/Read4Ever/<dest|Inbox>/`（沿用现有 `unique_child` 命名）；配套 `get_library_dir()`
-4. 前端：移动端"打开文件" = pick → `importFiles` → `openPath`；`src/folder.ts` `pickFolder()` 移动端直接 `setRoot(getLibraryDir())`（侧栏 `list_dir` 全在沙盒内，目录树照常）；`src/plugins/loader.ts` 按 spike(b) 结果先导入再装；`app.ts` 加 `visibilitychange`→持久化（iOS 不保证 beforeunload）
+4. 前端：移动端"打开文件" = pick → `importFiles` → `openPath`；`src/folder.ts` `pickFolder()` 移动端直接 `setRoot(getLibraryDir())`（侧栏 `list_dir` 全在沙盒内，目录树照常；目录级访问需求由书库目录 + 原地文件列表承担，ADR 0002）；`src/plugins/loader.ts` 按 spike(b) 结果先导入再装；`app.ts` 加 `visibilitychange`→持久化（iOS 不保证 beforeunload）
+4b. 原地通道（D2 通道二）：`RunEvent::Opened` 收 URL → `NSURL bookmarkData` 落授权凭据（objc2-foundation，存 `bookmarks.dat`）→ 以原路径 `openPath`；吃路径命令读原地文件前 start accessing、读毕释放；凭据失效（文件被移走/删除）显式报错并提示从历史清除；文件夹栏移动端补「原地文件」列表，与书库目录并列
 5. `mock_backend.ts` 增量实现三个新命令；`AGENTS.md` 补"路径是不透明令牌、TS 不得拼路径"规则
 
-**验证**：Linux `cargo test`；桌面会话 diff——`read4ever.json` 中路径与改造前逐字节同形（恒等映射实证）；模拟器导入→杀进程重装→自动恢复；"上/下一个文件"遍历导入副本；`.rbplugin` 端到端安装。
+**验证**：Linux `cargo test`；桌面会话 diff——`read4ever.json` 中路径与改造前逐字节同形（恒等映射实证）；模拟器导入→杀进程重装→恢复上次阅读位置；"上/下一个文件"遍历导入副本；`.rbplugin` 端到端安装；Files.app「用 Read4Ever 打开」→ 杀进程 → 凭授权凭据恢复。
 
 ### Phase 3 — 移动阅读 UX 适配（大头在 CSS）
 
 1. `src/styles.css` 移动媒体查询块：隐藏 `#menu-bar`；工具栏精简；右面板/文件夹侧栏改全屏 overlay；输入框 ≥16px（防 iOS 聚焦缩放）；`overscroll-behavior: contain`
-2. 新 `src/touch.ts`：左/右 1/3 点击翻页（`reader.pageUp/pageDown`），中央切换沉浸模式；横滑 ~60px 上/下一个文件；长按现有上下文菜单；选区非空或目标在面板内时忽略；仅 `platform.isTouch` 挂载
-3. `app.ts` `toggleFullscreen()`（app.ts:819-827）：移动端切 `body.immersive`，桌面路径不动（2026-10-28 起退役：桌面与触屏统一走 fullscreen.ts 公共沉浸模块 body.fs-immersive）
-4. `menubar.ts`：工具栏加 ☰ 按钮 → 现有 MENUS 底部 sheet 呈现（`dropdown.ts` 加 `position:"sheet"`）；桌面专属项按平台隐藏
-5. `panels.ts`/`folder.ts`：触屏跳过面板拖拽缩放、面板外点击关闭；`reader.ts` 欢迎文案按平台；`themes.ts` 字体栈追加 `-apple-system` 兜底（SimSun→Songti SC 已覆盖 iOS）
+2. 新 `src/touch.ts`（按 D9 实现手势全集）：中央点按=自动滚屏开/停（滑动期间挂起、`touchend` 恢复）；页模式下左/右 1/3 点按翻页（`reader.pageUp/pageDown`）；横滑 ~60px 上/下一个文件；长按 ≈500ms（位移阈值）+ 原生 `contextmenu` 双通道弹现有上下文菜单；选区非空或目标在面板内时忽略；仅 `platform.isTouch` 挂载
+3. 沉浸/全屏零新增——统一走 `fullscreen.ts` 公共模块（D4，触屏 CSS 沉浸降级已内置）
+4. `menubar.ts`（D8）：紧凑顶条 + 汉堡按钮 → 全屏菜单抽屉（复用现有 MENUS 与 dropdown 渲染，抽屉为全屏 overlay）；桌面专属项按平台隐藏
+5. `panels.ts`/`folder.ts`：触屏跳过面板拖拽缩放、面板外点击关闭；`reader.ts` 欢迎文案按平台；`themes.ts` 字体栈追加 `-apple-system` 兜底（SimSun→Songti SC 已覆盖 iOS；仿宋/黑体 iOS 无对应字体，回落 serif/sans-serif 属已知取舍）
+6. 插件查看器手势（D11）：图片查看器双指捏合缩放 + 双击切换适应；音频播放列表长按 + pointer 拖动重排；`initPanelResize` 触屏命中区加宽 + `touch-action:none`（iPad 保留拖宽）
+
+**范围冻结**：多标签页、媒体坞、设置中心等 2026-11-06 复审后桌面新增功能随共享前端带入、保证可用，本阶段不做其触屏专项适配（后续另立方案）。
 
 **验证**：Linux 浏览器设备模拟为主调试场；桌面 `tauri dev` 默认尺寸像素级不变；模拟器（iPhone 15 Pro 刘凹屏）单手操作全链路 + 安全区正确。
 
-### Phase 4 — 文件 App 集成、导出、回收站
+### Phase 4 — 文件 App 集成、导出
 
-1. `gen/apple/.../Info.plist`：`UIFileSharingEnabled=true`、`LSSupportsOpeningDocumentsInPlace=false`、`CFBundleDisplayName=Read4Ever`、方向支持、`ITSAppUsesNonExemptEncryption=false`；（stretch）`CFBundleDocumentTypes` "用 Read4Ever 打开"
-2. `trash_path` 移动端正式实现 = 移入 Trash 目录；`uninstall_plugin` 移动端主路径 `fs::remove_dir_all`
-3. 移动端"另存为"按 spike(c)：优先 dialog `save()`，兜底写 `Exports/` + "可在『文件』App 查看"提示
-4. 图标：1024×1024 PNG → Mac `npm run tauri icon`；README/AGENTS.md 补移动文件模型与 Mac 工作流
+1. Info.plist 补 `ITSAppUsesNonExemptEncryption=false`，并按 spike 实测微调文档类型（主体已在 Phase 1）
+2. 移动端"另存为"按 spike(c)：优先 dialog `save()`，兜底写 `Exports/` + "可在『文件』App 查看"提示
+3. README/AGENTS.md 补移动文件模型与 Mac 工作流（图标已随 init 从 `icons/ios/` 生成，如需更换走 `npm run tauri icon`）
 
-**验证**：模拟器"文件"App 可见书库；AirDrop 投 txt 可见；另存为产物可达；删书入 Trash；桌面 `tauri build` 产物不变。
+**验证**：模拟器"文件"App 可见书库；AirDrop 投 txt 可见；另存为产物可达；SMB NAS 播放/seek（S6）；桌面 `tauri build` 产物不变。
 
 ### Phase 5 — 真机、签名、生命周期硬化
 
 1. Xcode（`ios dev --open`）签名 Team = 个人 Apple ID（bundle id 不变；7 天过期/3 app 上限/无 iCloud）
 2. 真机 dev：`npm run tauri ios dev --host --force-ip-prompt`（vite 已接 `TAURI_DEV_HOST`），同意本地网络权限并重启一次
 3. 生命周期：后台/杀进程/锁屏各 10 轮，滚动位置与阅读秒数存活
-4. 性能 sanity：最大样例章节若 WKWebView 卡顿 → 记录为后续分块渲染任务
+4. 常亮真机验证（D12）：自动滚屏与音视频播放期间不自动锁屏
+5. 性能 sanity：最大样例章节在 WKWebView 滚动流畅；若卡顿则记录为后续分块渲染任务
 
 ### Phase 6（可选，后期）— App Store 准备
 
@@ -114,21 +124,18 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 **同步工具必须排除**：`src-tauri/target/`、`node_modules/`、`gen/apple/**/xcuserdata/`、`*.xcuserstate`、`gen/apple/{build,DerivedData}/`（跨机同步平台二进制会互相污染）；`Cargo.lock`/`package-lock.json` 正常提交。
 
-## 6. 风险与 spike 清单
+## 6. 验证与风险（spike）
 
-- **S1** picker 返回的 Caches 副本 vs in-place URL 的 Rust 可读性 → 受限则用 `fileAccessMode:'copy'` 或同会话立即拷贝
+- **S1** picker 返回的 Caches 副本 Rust 可读性 → 受限则用 `fileAccessMode:'copy'` 或同会话立即拷贝
 - **S2** `save()` iOS 写回语义 → Phase 4 有兜底
-- **S3** WKWebView 内 blob-URL 动态 `import()`（.rbplugin 加载器）→ 失败则 `data:` URL 或 eval shim，改动收敛在 `src/plugins/loader.ts`
-- **S4** tray-icon/trash 是否真在 iOS 编译失败 → 无论结果，target 门控都是正确写法
-- **S5** "用 Read4Ever 打开"事件能否送达 webview → stretch，不强求
+- **S3** WKWebView 内 blob-URL 动态 `import()`（`.rbplugin` 加载器）→ 失败则 `data:` URL 或 eval shim，改动收敛在 `src/plugins/loader.ts`
+- **S6 SMB 视频流式**：模拟器连真实 NAS 播放/seek，验证 WKWebView 媒体元素经 WKURLSchemeHandler 发起的 Range 请求得到 206/Content-Range 正确响应（注意 AVPlayer 的探测区间与 seek 任务取消语义）；降级预案：异常平台 `streamUrlFor` 返回 null 回退整读（受 1 GB 上限），大文件引导「缓存到本地」。桌面已实现零新增依赖
 - 软风险：小屏键盘遮挡查找栏（visualViewport 兜底）、UTType 过滤器可能不生效、老设备大文本渲染、7 天重签节奏
-- **S6 SMB 视频流式**（2026-10-27 新增，桌面端已实现）：模拟器连真实 NAS 播放/seek，验证 WKWebView 媒体元素经 WKURLSchemeHandler 发起的 Range 请求得到 206/Content-Range 正确响应（注意 AVPlayer 的探测区间与 seek 任务取消语义）；Android 侧验证 shouldInterceptRequest 是否携带 Range 头。降级预案：异常平台 streamUrlFor 返回 null 回退整读（受 1 GB 上限），大文件引导用户「缓存到本地」。桌面实现零新增依赖，本门禁命令不变
-- **S7 屏幕常亮 iOS 模块**（2026-10-27 新增，桌面端已实现，见 `docs/屏幕常亮方案.md`）：`wake.rs` 的 iOS 分支用 objc2-ui-kit 设 `UIApplication.idleTimerDisabled`（经 `run_on_main_thread`）；命令签名与前端零改动，仅需真机验证滚屏/插件播放期间不自动锁屏
 
 ## 7. 不改动清单（桌面回归保护）
 
 - `zipfile.rs` 容错读取器及其"禁 by_index/整读"规则；zip crate 保持 dev-only
-- `store.rs` serde 形状/camelCase/`#[serde(default)]` 规则与 `types.ts` 镜像；**本方案零新增 store 字段**
+- `store.rs` serde 形状/camelCase/`#[serde(default)]` 规则与 `types.ts` 镜像；本方案 **read4ever.json 零新增字段**（授权凭据持久化用独立文件 `bookmarks.dat`，不经 store serde）
 - `openPath`/`"zip::entry"` 组合路径契约；`reader.ts` 引擎语义只加外部触摸触发
 - 桌面对话框语义与拖拽导入；面板 margin CSS 变量机制与无过渡规则；`mock_backend.ts` 契约只增量扩展
 - 每阶段收尾必查：桌面 `tauri dev` 默认尺寸视觉与行为不变
@@ -137,5 +144,5 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 1. Linux：`cargo check`/`cargo check --target aarch64-apple-ios-sim`/`cargo test`/`npm run build` 全绿；浏览器 mock 正常
 2. 桌面回归：打开/书签/历史/托盘/快捷键/面板缩放与改造前一致
-3. 模拟器：导入→阅读→恢复→插件安装→另存为→删除，全链路
-4. 真机：完整读一章 GB18030 zip，后台返回位置保持，飞行模式可用
+3. 模拟器（runtime 先行安装）：导入→阅读→恢复→插件安装→另存为→删除全链路；Files.app 原地打开→杀进程→凭授权凭据恢复；SMB NAS 播放/seek（S6）
+4. 真机：完整读一章 GB18030 zip，后台返回位置保持，飞行模式可用，自动滚屏/播放期间不自动锁屏（D12）

@@ -1,4 +1,4 @@
-/* 屏幕常亮：前端按来源聚合成单一开关（docs/屏幕常亮方案.md），此处只持有/释放 RAII guard。
+/* 屏幕常亮：前端按来源聚合成单一开关（docs/spec/屏幕常亮方案.md），此处只持有/释放 RAII guard。
    桌面三平台用 keepawake crate（Linux: org.freedesktop.ScreenSaver + logind Inhibit(fd 锁)；
    macOS: IOPMAssertionCreateWithName；Windows: SetThreadExecutionState），Drop 即释放，
    进程退出/崩溃也随 fd 丢弃自动解除，无需清理代码。
