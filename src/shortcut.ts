@@ -4,6 +4,7 @@ import * as reader from "./reader";
 import * as folder from "./folder";
 import * as plugins from "./plugins/registry";
 import * as tabs from "./tabs";
+import * as platform from "./platform";
 import { isFindOpen, closeFind, findNext, findPrev } from "./findbar";
 
 export function initShortcuts(): void {
@@ -76,8 +77,11 @@ export function initShortcuts(): void {
           app.toggleDual();
           return;
         case "q":
-          e.preventDefault();
-          app.exitApp();
+          // 退出是桌面概念（iOS 无退出，后端亦 no-op）
+          if (platform.isDesktop()) {
+            e.preventDefault();
+            app.exitApp();
+          }
           return;
         case ",":
           e.preventDefault();
@@ -132,9 +136,9 @@ export function initShortcuts(): void {
       return;
     }
 
-    // 隐藏到托盘不受插件视图屏蔽（应用级公共操作，插件无 T 键位占用）
+    // 隐藏到托盘不受插件视图屏蔽（应用级公共操作，插件无 T 键位占用）；桌面专属（iOS 无托盘）
     if (key === "t" || key === "T") {
-      app.hideToTray();
+      if (platform.isDesktop()) app.hideToTray();
       return;
     }
 

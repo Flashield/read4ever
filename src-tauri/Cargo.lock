@@ -14,6 +14,8 @@ dependencies = [
  "flate2",
  "glob",
  "keepawake",
+ "objc2",
+ "objc2-ui-kit",
  "percent-encoding",
  "serde",
  "serde_json",

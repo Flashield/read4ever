@@ -11,6 +11,8 @@ mod sysopen;
 mod wake;
 pub mod zipfile; // pub：src-tauri/tests 集成测试访问
 
+// 托盘/菜单仅桌面三平台（门控与 Cargo.toml 的 keepawake/trash 同表，严格一致）
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -22,7 +24,11 @@ pub fn run() {
     let ctx = tauri::generate_context!();
     // 默认单实例：store 设置允许多开时不注册插件（变更重启后生效；缺失/损坏一律单实例兜底）
     let allow_multiple = store::read_allow_multiple(&ctx.config().identifier);
+    // builder 是否需要 mut：single-instance 插件注册（仅桌面）会重绑定
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     let mut builder = tauri::Builder::default();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    let builder = tauri::Builder::default();
     // single-instance 插件要求最先注册（互斥资源在 init 时建立）；
     // 门控先例同 keepawake/trash：插件无 iOS 后端，仅桌面三平台引入。
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -46,25 +52,30 @@ pub fn run() {
         .manage(sysopen::SysOpen::with_pending(startup));
     builder
         .setup(|app| {
-            // 系统托盘
-            let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
+            // iOS 无托盘，setup 空过
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            let _ = app;
+            // 系统托盘（桌面三平台专属）
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            {
+                let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
+                let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&show, &quit])?;
 
-            let _tray = TrayIconBuilder::with_id("main-tray")
-                .tooltip("Read4Ever - 文本阅读器")
-                .icon(app.default_window_icon().unwrap().clone())
-                .menu(&menu)
-                .show_menu_on_left_click(true)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => commands::show_main_from_tray(app),
-                    "quit" => {
-                        app.exit(0);
-                    }
-                    _ => {}
-                })
-                .build(app)?;
-
+                let _tray = TrayIconBuilder::with_id("main-tray")
+                    .tooltip("Read4Ever - 文本阅读器")
+                    .icon(app.default_window_icon().unwrap().clone())
+                    .menu(&menu)
+                    .show_menu_on_left_click(true)
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "show" => commands::show_main_from_tray(app),
+                        "quit" => {
+                            app.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .build(app)?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -105,13 +116,17 @@ pub fn run() {
             commands::smb_mkdir,
             wake::set_keep_awake,
             commands::take_pending_opens,
+            commands::get_platform,
         ])
         .on_window_event(|window, event| {
-            // 关闭窗口时隐藏到托盘而非退出
+            // 关闭窗口时隐藏到托盘而非退出（桌面三平台；iOS 无托盘概念，允许直接关）
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 commands::hide_main_to_tray(window.app_handle());
                 api.prevent_close();
             }
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            let _ = (window, event);
         })
         .build(ctx)
         .expect("error while building tauri application")

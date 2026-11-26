@@ -3,7 +3,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
+// emit 仅托盘隐藏路径使用（桌面门控）
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+use tauri::Emitter;
 
 use crate::encoding::encode_text;
 use crate::plugin_pkg;
@@ -180,9 +183,10 @@ pub fn set_window_title(app: AppHandle, title: String) {
     }
 }
 
-/// 最小化到托盘（隐藏窗口）。
-/// macOS 必须用应用级隐藏（NSApp.hide）：对窗口单独 orderOut 再 show 时
+/// 最小化到托盘（隐藏窗口）。macOS 必须用应用级隐藏（NSApp.hide）：对窗口单独 orderOut 再 show 时
 /// WKWebView 可能不重绘而整窗黑屏；应用级 hide/unhide 由 AppKit 负责恢复，无此问题。
+/// 仅桌面（iOS 无托盘概念，调用点全部桌面门控）
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub fn hide_main_to_tray(app: &AppHandle) {
     // 进入托盘前通知前端：全部标签页滚屏/播放暂停（设计 docs/spec/托盘暂停与单实例多开方案.md）。
     // 三条进入托盘的路径（关闭按钮/菜单/快捷键）都收敛到本函数，此处是唯一收口。
@@ -201,15 +205,20 @@ pub fn show_main_from_tray(app: &AppHandle) {
     let _ = app.show();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
+        // unminimize 桌面专属（移动端 WebviewWindow 无此方法）
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
 }
 
-/// 最小化到托盘（隐藏窗口）
+/// 最小化到托盘（隐藏窗口）。iOS 无托盘：no-op（命令注册保持两端一致，D8）
 #[tauri::command]
 pub fn hide_to_tray(app: AppHandle) {
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     hide_main_to_tray(&app);
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    let _ = app;
 }
 
 /// 从托盘恢复
@@ -218,10 +227,46 @@ pub fn show_from_tray(app: AppHandle) {
     show_main_from_tray(&app);
 }
 
-/// 退出程序
+/// 退出程序。iOS 无「退出应用」概念（用户回主屏即入后台）：no-op（D8）
 #[tauri::command]
 pub fn exit_app(app: AppHandle) {
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     app.exit(0);
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    let _ = app;
+}
+
+/// 平台信息（get_platform 命令：前端唯一平台事实来源，iOS 移植 Phase 1）
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformInfo {
+    /// "desktop" | "mobile"
+    pub platform: String,
+    pub desktop: bool,
+    pub mobile: bool,
+    /// 移动端文档目录（iOS 沙盒 Documents/，书库根，Phase 2 导入管线用）；桌面恒为空串
+    pub documents_dir: String,
+}
+
+#[tauri::command]
+pub fn get_platform(app: AppHandle) -> PlatformInfo {
+    let mobile = cfg!(any(target_os = "ios", target_os = "android"));
+    let documents_dir = if mobile {
+        app.path()
+            .document_dir()
+            .map(|d| d.to_string_lossy().to_string())
+            .unwrap_or_default()
+    } else {
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        let _ = &app;
+        String::new()
+    };
+    PlatformInfo {
+        platform: if mobile { "mobile" } else { "desktop" }.into(),
+        desktop: !mobile,
+        mobile,
+        documents_dir,
+    }
 }
 
 /// 前端启动恢复完成后取走排队中的系统打开请求（之后到达的直接经 rb-open-paths 事件推送）
@@ -292,10 +337,57 @@ pub async fn list_dir(app: AppHandle, path: String, natural: bool) -> Result<Vec
     Ok(entries)
 }
 
-/// 删除进系统回收站（可从回收站恢复）
+/// 删除：桌面进系统回收站（可恢复）；移动端无系统回收站，移入应用数据目录
+/// Trash/（D6，重名自动编号）。前端契约两端一致（只传 path）
 #[tauri::command]
-pub fn trash_path(path: String) -> Result<(), String> {
-    trash::delete(&path).map_err(|e| format!("删除失败: {}", e))
+pub fn trash_path(app: AppHandle, path: String) -> Result<(), String> {
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    {
+        let _ = app;
+        trash::delete(&path).map_err(|e| format!("删除失败: {}", e))
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("无法定位应用数据目录: {}", e))?
+            .join("Trash");
+        move_into_trash(Path::new(&path), &dir).map(|_| ())
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "ios")))]
+    {
+        let _ = app;
+        Err("此平台不支持删除".into())
+    }
+}
+
+/// 移动端回收站（iOS 无系统回收站，移入应用数据目录 Trash/，D6）：
+/// 目录不存在则创建，重名沿用 unique_child 冲突编号，返回落点。
+/// 纯函数（不碰 tauri），宿主可测；test 参与编译使单测可在任意宿主跑。
+#[cfg(any(target_os = "ios", test))]
+fn move_into_trash(src: &Path, trash_dir: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(trash_dir).map_err(|e| format!("创建回收站目录失败: {}", e))?;
+    let name = src
+        .file_name()
+        .ok_or("路径缺少文件名")?
+        .to_string_lossy()
+        .to_string();
+    let dest = unique_child(trash_dir, &name);
+    fs::rename(src, &dest)
+        .or_else(|_| -> Result<(), String> {
+            // 同卷 rename 失败（跨卷）回退复制+删除，与 move_path 同策略
+            if src.is_dir() {
+                copy_dir_all(src, &dest)?;
+                fs::remove_dir_all(src).map_err(|e| format!("删除源目录失败: {}", e))?;
+            } else {
+                fs::copy(src, &dest).map_err(|e| format!("复制失败: {}", e))?;
+                fs::remove_file(src).map_err(|e| format!("删除源文件失败: {}", e))?;
+            }
+            Ok(())
+        })
+        .map_err(|e| format!("移入回收站失败: {}", e))?;
+    Ok(dest)
 }
 
 /// 目标目录内生成不重名的路径：name.txt → name(1).txt → name(2).txt …
@@ -500,4 +592,73 @@ pub async fn smb_cached_status(
 #[tauri::command]
 pub async fn smb_clear_cache(app: AppHandle) -> Result<u64, String> {
     smb::clear_cache(&smb_cache_dir(&app)?)
+}
+
+#[cfg(test)]
+mod trash_move_tests {
+    use super::*;
+
+    /// 每个用例独立的临时目录，收尾整体删除
+    fn temp_case_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "read4ever_trash_test_{}_{}",
+            tag,
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn move_file_into_trash_creates_dir_and_moves() {
+        let case = temp_case_dir("file");
+        let src = case.join("书.txt");
+        fs::write(&src, "内容").unwrap();
+        let trash = case.join("Trash"); // 尚不存在
+
+        let dest = move_into_trash(&src, &trash).unwrap();
+
+        assert!(trash.is_dir(), "回收站目录应被创建");
+        assert!(!src.exists(), "源文件应消失");
+        assert_eq!(dest, trash.join("书.txt"));
+        assert_eq!(fs::read_to_string(dest).unwrap(), "内容");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    #[test]
+    fn move_conflict_gets_numbered_name() {
+        let case = temp_case_dir("conflict");
+        let trash = case.join("Trash");
+        fs::create_dir_all(&trash).unwrap();
+        fs::write(trash.join("书.txt"), "旧").unwrap();
+        let src = case.join("书.txt");
+        fs::write(&src, "新").unwrap();
+
+        let dest = move_into_trash(&src, &trash).unwrap();
+
+        assert_eq!(dest, trash.join("书(1).txt"), "重名应编号让位");
+        assert_eq!(fs::read_to_string(trash.join("书.txt")).unwrap(), "旧", "原有文件不动");
+        assert_eq!(fs::read_to_string(&dest).unwrap(), "新");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    #[test]
+    fn move_directory_into_trash_wholesale() {
+        let case = temp_case_dir("dir");
+        let src = case.join("插件包");
+        fs::create_dir_all(src.join("assets")).unwrap();
+        fs::write(src.join("main.js"), "export default {}").unwrap();
+        fs::write(src.join("assets").join("a.png"), "图").unwrap();
+        let trash = case.join("Trash");
+
+        let dest = move_into_trash(&src, &trash).unwrap();
+
+        assert!(!src.exists(), "源目录应消失");
+        assert_eq!(dest, trash.join("插件包"));
+        assert!(dest.join("assets").join("a.png").is_file(), "子树应整体随迁");
+        fs::remove_dir_all(&case).unwrap();
+    }
 }

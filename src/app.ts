@@ -8,6 +8,7 @@ import { showDropdown, initDropdown, type MenuItemDef } from "./dropdown";
 import { setKeepAwakeEnabled } from "./keepawake";
 import * as fullscreen from "./fullscreen";
 import * as tabs from "./tabs";
+import { detectPlatform, isDesktop, isMobile } from "./platform";
 import type { Bookshelf, BookshelfItem, FileContent, StoreData } from "./types";
 
 /* 路径文件名（含 smb:// 的 / 分隔）；viewName 额外剥掉 zip 复合路径的条目部分 */
@@ -1342,11 +1343,13 @@ function pauseAllActivity(): void {
 }
 
 export function hideToTray(): void {
+  if (!isDesktop()) return; // iOS 无托盘（后端亦 no-op，两端一致）
   saveCurrentProgress();
   api.hideToTray();
 }
 
 export function exitApp(): void {
+  if (!isDesktop()) return; // iOS 无「退出应用」概念（后端亦 no-op，两端一致）
   saveCurrentProgress();
   persistNow();
   api.exitApp();
@@ -1482,6 +1485,7 @@ export function showMessage(title: string, text: string): void {
 /* ========== 启动 ========== */
 
 export async function boot(): Promise<void> {
+  await detectPlatform(); // 首行：确定平台（body 类 + 行为门控依据）
   try {
     state.store = mergeDefaults(await api.loadStore());
   } catch {
@@ -1545,7 +1549,7 @@ export async function boot(): Promise<void> {
   initDblClickEdit();
   initReaderContextMenu();
   initEncodingSwitcher();
-  initDragDrop();
+  if (!isMobile()) initDragDrop(); // 移动端无系统拖拽（iOS 文件经 picker/Files.app 进入）
   fullscreen.initFullscreen();
   document.addEventListener("rb-fullscreen-changed", updateUI);
   document.addEventListener("rb-dock-focus", (e) => tabs.switchToView(String((e as CustomEvent).detail)));

@@ -181,7 +181,8 @@ pub async fn install_plugin(app: &AppHandle, zip_path: &str) -> Result<PluginPkg
     Ok(installed)
 }
 
-/// 卸载：插件目录移入系统回收站（可恢复）；回收站失败时回退直接删除
+/// 卸载：桌面插件目录移入系统回收站（可恢复），失败时回退直接删除；
+/// 移动端无系统回收站，直接删除（iOS 移植 Phase 1）
 pub fn uninstall_plugin(app: &AppHandle, id: &str) -> Result<(), String> {
     if !valid_id(id) {
         return Err(format!("插件 id 不合法: {}", id));
@@ -190,7 +191,11 @@ pub fn uninstall_plugin(app: &AppHandle, id: &str) -> Result<(), String> {
     if !target.is_dir() {
         return Err(format!("未安装插件: {}", id));
     }
-    trash::delete(&target).or_else(|_| fs::remove_dir_all(&target)).map_err(|e| format!("卸载失败: {}", e))
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    trash::delete(&target).or_else(|_| fs::remove_dir_all(&target)).map_err(|e| format!("卸载失败: {}", e))?;
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    fs::remove_dir_all(&target).map_err(|e| format!("卸载失败: {}", e))?;
+    Ok(())
 }
 
 /// 读取插件包内文件字节（入口 main.js 与 assets 资源）。

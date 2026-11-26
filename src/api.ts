@@ -1,6 +1,7 @@
 /* Tauri 后端命令封装 */
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { stripFileScheme, type PlatformInfo } from "./platform";
 import type {
   FileContent,
   FileEntry,
@@ -34,6 +35,7 @@ export const api = {
   exitApp: () => invoke<void>("exit_app"),
   takePendingOpens: () => invoke<string[]>("take_pending_opens"),
   setKeepAwake: (on: boolean) => invoke<void>("set_keep_awake", { on }),
+  getPlatform: () => invoke<PlatformInfo>("get_platform"),
 
   /* 文件夹侧栏 */
   listDir: (path: string, natural: boolean) =>
@@ -73,37 +75,37 @@ export const api = {
   smbMkdir: (parent: string, name: string) =>
     invoke<void>("smb_mkdir", { parent, name }),
 
-  /* 文件对话框 */
+  /* 文件对话框（iOS picker 返回 file:// 前缀串，统一剥掉） */
   pickOpenFile: async (extraExts: string[] = []): Promise<string | null> => {
     const f = await open({
       multiple: false,
       filters: [{ name: "可打开的文件", extensions: ["txt", "zip", ...extraExts] }],
     });
-    return typeof f === "string" ? f : null;
+    return typeof f === "string" ? stripFileScheme(f) : null;
   },
   pickDirectory: async (): Promise<string | null> => {
     const d = await open({ directory: true, multiple: false });
-    return typeof d === "string" ? d : null;
+    return typeof d === "string" ? stripFileScheme(d) : null;
   },
   pickSaveFile: async (defaultName: string): Promise<string | null> => {
     const f = await save({
       defaultPath: defaultName,
       filters: [{ name: "文本文件", extensions: ["txt"] }],
     });
-    return typeof f === "string" ? f : null;
+    return typeof f === "string" ? stripFileScheme(f) : null;
   },
   pickPluginFile: async (): Promise<string | null> => {
     const f = await open({
       multiple: false,
       filters: [{ name: "Read4Ever 插件包", extensions: ["rbplugin", "zip"] }],
     });
-    return typeof f === "string" ? f : null;
+    return typeof f === "string" ? stripFileScheme(f) : null;
   },
   pickAudioFiles: async (): Promise<string[] | null> => {
     const f = await open({
       multiple: true,
       filters: [{ name: "音频文件", extensions: ["mp3", "m4a", "aac", "flac", "ogg", "opus", "wav"] }],
     });
-    return Array.isArray(f) ? f : null;
+    return Array.isArray(f) ? f.map(stripFileScheme) : null;
   },
 };

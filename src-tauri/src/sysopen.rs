@@ -103,6 +103,8 @@ pub fn submit(app: &AppHandle, paths: Vec<String>) {
 }
 
 /// 第二实例转发的命令行参数（首个是可执行文件自身）
+/// 第二实例参数入队（仅桌面：single-instance 转发；iOS 无多开）
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub fn submit_args(app: &AppHandle, argv: &[String]) {
     submit(app, paths_from_args(argv.iter().skip(1)));
 }

@@ -1,7 +1,8 @@
 /* SMB 远程浏览（smb2 crate，纯 Rust，tokio 异步）。
    spike 结论（2026-10-26，smb2 0.35 源码核实）：
    - 纯 Rust 无 FFI：依赖树已隔离验证 aarch64-apple-ios-sim 目标编译通过（iOS 方案门禁）；
-     主工程 iOS 交叉检查卡在 objc2（Tauri iOS 栈需 Xcode），与 smb2 无关
+     主工程 iOS 交叉检查曾卡在 trash crate 未门控连带 objc2（票 11 已修，门禁现全绿；
+     Linux 宿主无 Apple SDK 时 cargo check 不链接、理论可过，仍以 Mac 为准）
    - 访客登录 = username 留空（或 "Guest"）；消费侧路径分隔符一律 "/"，
      名字里的 Windows 非法字符由 crate 自动做私有区映射
    - 目录条目自带 size/is_directory/modified（FileTime::to_system_time 换算）

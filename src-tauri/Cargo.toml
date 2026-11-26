@@ -26,7 +26,6 @@ encoding_rs = "0.8"
 chardetng = "0.1"
 flate2 = "1"
 glob = "0.3"
-trash = "5"
 # SMB 远程浏览：纯 Rust 客户端（tokio 异步），无 FFI——保证 iOS/Windows 目标可编译。
 # 局限：仅 SMB2/3（不支持 SMB1）；0.x API 可能变动，升级需单独评估。
 smb2 = "0.35"
@@ -43,12 +42,22 @@ dirs = "7"
 tokio = { version = "1", features = ["time", "rt"] }
 
 # 屏幕常亮（docs/spec/屏幕常亮方案.md）：keepawake 仅桌面三平台引入。
-# iOS 不支持（落地时在 wake.rs 用 objc2-ui-kit 设 idleTimerDisabled 自实现）；
+# iOS 用 objc2-ui-kit 设 idleTimerDisabled 自实现（见 wake.rs）；
 # 门控先例：iOS 方案中 tray-icon feature 与 trash crate 同样按目标门控。
+# 回收站（trash crate）与 keepawake/single-instance 同表：仅桌面三平台引入，
+# 移动端回收站在 commands.rs 移入应用数据目录 Trash/（D6）。项目约定用长格式
+# 平台枚举，不用 cfg(desktop)/官方 cfg(not(android|ios)) 写法。
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 keepawake = "0.6"
+trash = "5"
 # 默认单实例：重复启动唤起已有窗口（docs/spec/托盘暂停与单实例多开方案.md）
 tauri-plugin-single-instance = "2"
+
+# 屏幕常亮 iOS 分支（docs/spec/iOS移植方案.md D12）：UIApplication.idleTimerDisabled
+# objc2 显式声明以直接使用 MainThreadMarker（版本与 objc2-ui-kit 所需一致）
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-ui-kit = { version = "0.3", features = ["UIApplication"] }
 
 [dev-dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }
