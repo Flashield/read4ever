@@ -313,6 +313,9 @@ export function bindView(viewId: string): void {
   t.lazy = null;
   t.error = false;
   renderTabBar();
+  // 视图打开即落账：插件打开路径原本不 persist，兜底只有文本读秒 ticker（15s 且要求
+  // state 里有文本文件）——纯视频会话里新开的视频永远进不了启动恢复存档，重开恢复出旧文件
+  app.persist();
 }
 
 /** 视图关闭（✕/停用插件/单例被接管）：解除绑定，激活 tab 完整回退文本层

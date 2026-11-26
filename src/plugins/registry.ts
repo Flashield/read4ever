@@ -399,6 +399,7 @@ export async function openFile(path: string): Promise<string | null> {
       },
       set path(p: string) {
         owner.ctxPath = p;
+        app.persist(); // 推进（下一个/连播/图片翻页）即落账：bindView 只管首次打开，纯视频会话没有别的 persist 来源
       },
       name: owner.file,
       ext,

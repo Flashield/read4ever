@@ -496,6 +496,8 @@ class ImageView implements PluginViewInstance {
   private updateLabels(): void {
     if (!this.ctx) return;
     const path = this.currentPath();
+    // 回写宿主实例表：翻页/滚屏步进后启动恢复描述跟随当前图（跨容器接续同款；变更才写，setter 落账）
+    if (path && path !== this.ctx.path) this.ctx.path = path;
     const nameEl = this.q<HTMLElement>(".imgv-name");
     if (nameEl) {
       nameEl.textContent = baseName(path);

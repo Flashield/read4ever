@@ -190,6 +190,7 @@ class VideoView implements PluginViewInstance {
       this.currentStream = !!stream;
       this.video.src = url;
       this.loadedPath = path; // src 提交点：自此暂停/槽位/播完落盘均归属新视频
+      this.ctx.path = path; // 回写宿主实例表：activeFilePath/tabForPath/启动恢复描述随之指向新视频（图片插件同款）
       this.lastSlot = -1;
       this.video.playbackRate = defaultRate;
       this.hideError();

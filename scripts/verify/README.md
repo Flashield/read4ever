@@ -11,6 +11,7 @@
 | `e2e_sysopen.sh <二进制>` | 真实二进制的系统打开请求：冷启动参数、第二实例转发、重启先恢复再打开 | `npm run build && cd src-tauri && cargo build && bash scripts/verify/e2e_sysopen.sh "$PWD/target/debug/Read4Ever"` |
 | `verify_windowfit.mjs` | 播放窗口缩放引擎（src/windowfit.ts）：档位窗口调用序列、借用还原与视频间交接、手动改窗口的接管判定、进出无边框重算、全屏挂起/续上、最大化恢复、超屏钳制、跨缩放比重算 | `node scripts/verify/verify_windowfit.mjs`（esbuild 打包引擎 + 假窗口假 DOM 在 node 内跑，不起 dev 服务器） |
 | `verify_video_winsize.py` | 视频插件「播放窗口缩放」接线：顶栏下拉与插件菜单、元数据未就绪提示、档位随视图保留、重新打开回适应窗口、全屏下禁用、档位下画面随舞台放大 | 同前两个浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_video_winsize.py` |
+| `verify_view_open_persist.py` | 视图打开即落账：插件视图（视频）打开后启动恢复存档即时含该 tab 且激活下标指向它；「关闭重开」用存档搬运两段式模拟（会话1 读 load_store，会话2 喂 save_store + 重放 boot 恢复段） | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_view_open_persist.py` |
 
 ## 已知坑（脚本已绕开，改脚本前先读）
 
