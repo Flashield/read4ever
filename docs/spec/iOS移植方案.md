@@ -44,7 +44,7 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 | D9 | 触屏阅读手势=合并方案 | 中央点按=自动滚屏开/停（ReadBook 灵魂；手指滑动期间自动滚屏挂起、松手恢复）；页模式下左/右 1/3 点按=翻/上翻；横滑≈60px=上/下一个文件；长按≈500ms（位移阈值，空选区）+ 原生 `contextmenu` 双通道=上下文菜单；沉浸模式入口移到工具栏/菜单按钮 |
 | D10 | 最低 iOS 16.0 | 部署目标 16.0；identifier 沿用 `com.zhuangbin.read4ever`；iOS 图标已生成；模拟器为主验证，真机签名入口按个人免费 Apple ID 预留 |
 | D11 | 插件查看器触屏手势补齐 | 图片查看器加双指捏合缩放 + 双击切换适应；音频播放列表改长按 + pointer 拖动重排（HTML5 DnD 在 WKWebView 触屏不可靠）；视频已 playsinline + 触屏 CSS 覆盖，零改动 |
-| D12 | 屏幕常亮 iOS 落地 | `wake.rs` 加 iOS 分支：objc2-ui-kit（Cargo 以 `cfg(target_os = "ios")` 门控引入）设 `UIApplication.idleTimerDisabled`，经 `run_on_main_thread`；命令签名与前端零改动，真机验证在 Phase 5 |
+| D12 | 屏幕常亮 iOS 落地 | `wake.rs` 加 iOS 分支：objc2-ui-kit（Cargo 以 `cfg(target_os = "ios")` 门控引入）设 `UIApplication.idleTimerDisabled`，经 `run_on_main_thread`；前端 invoke 契约零改动——后端可加 `AppHandle`/`State` 注入参数（票 11 实测 `#[tauri::command]` 参数不能加 `#[cfg]`：宏展开早于 cfg 求值，按裁剪前参数个数生成包装必炸），真机验证在 Phase 5 |
 
 ## 4. 实施阶段
 

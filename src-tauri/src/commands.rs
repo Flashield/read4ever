@@ -374,19 +374,7 @@ fn move_into_trash(src: &Path, trash_dir: &Path) -> Result<PathBuf, String> {
         .to_string_lossy()
         .to_string();
     let dest = unique_child(trash_dir, &name);
-    fs::rename(src, &dest)
-        .or_else(|_| -> Result<(), String> {
-            // 同卷 rename 失败（跨卷）回退复制+删除，与 move_path 同策略
-            if src.is_dir() {
-                copy_dir_all(src, &dest)?;
-                fs::remove_dir_all(src).map_err(|e| format!("删除源目录失败: {}", e))?;
-            } else {
-                fs::copy(src, &dest).map_err(|e| format!("复制失败: {}", e))?;
-                fs::remove_file(src).map_err(|e| format!("删除源文件失败: {}", e))?;
-            }
-            Ok(())
-        })
-        .map_err(|e| format!("移入回收站失败: {}", e))?;
+    move_rename_or_copy(src, &dest).map_err(|e| format!("移入回收站失败: {}", e))?;
     Ok(dest)
 }
 
@@ -433,7 +421,22 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// 移动文件/目录到目标目录（归档）。跨盘 rename 失败时回退复制+删除，返回新路径
+/// rename 移动到 dest（同卷 O(1)）；跨卷失败回退复制+删除。
+/// 错误不含业务前缀，由调用方包装（移动/移入回收站语境不同）
+fn move_rename_or_copy(src: &Path, dest: &Path) -> Result<(), String> {
+    if fs::rename(src, dest).is_ok() {
+        return Ok(());
+    }
+    if src.is_dir() {
+        copy_dir_all(src, dest)?;
+        fs::remove_dir_all(src).map_err(|e| format!("删除源目录失败: {}", e))
+    } else {
+        fs::copy(src, dest).map_err(|e| format!("复制失败: {}", e))?;
+        fs::remove_file(src).map_err(|e| format!("删除源文件失败: {}", e))
+    }
+}
+
+/// 移动文件/目录到目标目录（归档），返回新路径
 #[tauri::command]
 pub fn move_path(from: String, to_dir: String) -> Result<String, String> {
     let src = PathBuf::from(&from);
@@ -446,18 +449,7 @@ pub fn move_path(from: String, to_dir: String) -> Result<String, String> {
     if dest.exists() {
         return Err("目标目录已存在同名文件".into());
     }
-    fs::rename(&src, &dest)
-        .or_else(|_| -> Result<(), String> {
-            if src.is_dir() {
-                copy_dir_all(&src, &dest)?;
-                fs::remove_dir_all(&src).map_err(|e| format!("删除源目录失败: {}", e))?;
-            } else {
-                fs::copy(&src, &dest).map_err(|e| format!("复制失败: {}", e))?;
-                fs::remove_file(&src).map_err(|e| format!("删除源文件失败: {}", e))?;
-            }
-            Ok(())
-        })
-        .map_err(|e| format!("移动失败: {}", e))?;
+    move_rename_or_copy(&src, &dest).map_err(|e| format!("移动失败: {}", e))?;
     Ok(dest.to_string_lossy().to_string())
 }
 

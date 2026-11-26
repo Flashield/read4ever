@@ -37,7 +37,8 @@ export function stripFileScheme(p: string): string {
   }
 }
 
-const uaSaysMobile = (): boolean => /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+/** UA 判移动端：get_platform 不可用时的兜底（mock 后端复用同一判定） */
+export const uaSaysMobile = (): boolean => /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
 
 /** boot 首行调用：确定平台并挂 body 类 */
 export async function detectPlatform(): Promise<void> {

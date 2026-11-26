@@ -2,6 +2,7 @@
    便于 npm run dev 直接在浏览器中预览与调试 UI。生产环境不会加载本文件。 */
 
 import { naturalCompare } from "./natural";
+import { uaSaysMobile } from "./platform";
 
 type InvokeArgs = Record<string, unknown>;
 
@@ -739,7 +740,7 @@ window.__TAURI_INTERNALS__ = {
         return Promise.resolve(JSON.parse(JSON.stringify(storeData)));
       case "get_platform": {
         // 浏览器演示按 UA 判定（设备模拟可演示移动分支）；文档目录 mock 无意义给空串
-        const mobile = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+        const mobile = uaSaysMobile();
         return Promise.resolve({
           platform: mobile ? "mobile" : "desktop",
           desktop: !mobile,
