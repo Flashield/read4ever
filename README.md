@@ -110,6 +110,7 @@ read4ever/
 └── src-tauri/               # 后端（Rust）
     └── src/
         ├── commands.rs      # 全部 Tauri commands（含 smb:// 前缀分发）
+        ├── pathmap.rs       # 路径间接层（入参还原/出参存储化；桌面恒等映射，iOS 书库相对路径接缝）
         ├── encoding.rs      # 编码识别与回写（encoding_rs + chardetng）
         ├── zipfile.rs       # ZIP 解析（RangeSource 区间读抽象，本地/远程共用）
         ├── smb.rs           # SMB 远程浏览/打开/缓存（smb2 crate，纯 Rust）

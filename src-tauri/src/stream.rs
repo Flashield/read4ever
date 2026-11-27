@@ -9,10 +9,12 @@
    无 Range 头的请求按 bytes=0- 处理（媒体元素总会带 Range；无 Range 时不封顶会整读大文件）。 */
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
 
 use percent_encoding::percent_decode_str;
 use tauri::http::{header, Request, Response, StatusCode};
 
+use crate::pathmap;
 use crate::smb;
 use crate::zipfile;
 
@@ -45,8 +47,9 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
             // 的 @try 拦不住它，异常展开直接 abort。回主线程后 respond 与 stop
             // 串行化：stop 在前则 wry 校验跳过 did*，stop 在后则任务仍有效。
             let app = ctx.app_handle().clone();
+            let base = pathmap::mobile_base(&app);
             std::thread::spawn(move || {
-                let response = serve(request);
+                let response = serve_base(base.as_deref(), request);
                 // 应用退出中派发失败：丢弃响应即可（任务随后随窗口一起取消）
                 let _ = app.run_on_main_thread(move || {
                     responder.respond(response);
@@ -58,7 +61,7 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
 
 /* ========== 请求处理 ========== */
 
-pub fn serve(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub fn serve_base(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     // JS fetch() 消费方（PDF 插件 Range 流式）需要 CORS：自定义 scheme 与应用源跨域，
     // 且带自定义 Range 头会先发 OPTIONS 预检——响应缺 Access-Control-Allow-Origin 时
     // fetch 直接抛错（<video src> 不检查 CORS，不受这些头影响）
@@ -72,7 +75,7 @@ pub fn serve(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
             .body(Vec::new())
             .unwrap();
     }
-    let mut response = serve_inner(request);
+    let mut response = serve_inner(base, request);
     let headers = response.headers_mut();
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -85,7 +88,7 @@ pub fn serve(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     response
 }
 
-fn serve_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+fn serve_inner(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let raw = request.uri().path();
     let decoded = percent_decode_str(raw.strip_prefix('/').unwrap_or(raw))
         .decode_utf8_lossy()
@@ -108,10 +111,11 @@ fn serve_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
         return serve_smb(target, range.as_deref());
     }
 
+    // URL 里编码的是前端持有的存储路径：还原后再读盘（zip 复合串只映射 zip 部分）
     if let Some((zip, entry)) = split_zip_target(target) {
-        return serve_zip(zip, entry, range.as_deref());
+        return serve_zip(&pathmap::abs_from(base, zip), entry, range.as_deref());
     }
-    serve_file(target, range.as_deref())
+    serve_file(&pathmap::abs_from(base, target), range.as_deref())
 }
 
 /// zip 复合路径拆分（从右往左找「::」，左侧需以 .zip 结尾——与前端组合路径语义一致）
@@ -337,7 +341,7 @@ mod tests {
         let p = temp_file("a.bin", 3000);
         let url = format!("read4ever-stream://localhost/{}", enc(&p));
         // 无 Range：按 bytes=0- 处理，封顶 8MB（这里 3000B 全量）→ 206
-        let r = serve(req(&url, None));
+        let r = serve_base(None, req(&url, None));
         assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(r.headers().get(header::CONTENT_RANGE).unwrap(), "bytes 0-2999/3000");
         assert_eq!(r.body().len(), 3000);
@@ -345,7 +349,7 @@ mod tests {
         // bytes=0- 封顶：构造超过 MAX_CHUNK 的文件只回 MAX_CHUNK
         let big = temp_file("big.bin", (MAX_CHUNK as usize) + 100);
         let url = format!("read4ever-stream://localhost/{}", enc(&big));
-        let r = serve(req(&url, Some("bytes=0-")));
+        let r = serve_base(None, req(&url, Some("bytes=0-")));
         assert_eq!(
             r.headers().get(header::CONTENT_RANGE).unwrap().to_str().unwrap(),
             format!("bytes 0-{}/{}", MAX_CHUNK - 1, MAX_CHUNK + 100)
@@ -353,20 +357,20 @@ mod tests {
         assert_eq!(r.body().len() as u64, MAX_CHUNK);
 
         // 中段区间
-        let r = serve(req(&url, Some("bytes=100-199")));
+        let r = serve_base(None, req(&url, Some("bytes=100-199")));
         assert_eq!(r.headers().get(header::CONTENT_RANGE).unwrap(), "bytes 100-199/8388708");
         assert_eq!(r.body().len(), 100);
 
         // 后缀区间 bytes=-50 → 最后 50 字节
-        let r = serve(req(&url, Some("bytes=-50")));
+        let r = serve_base(None, req(&url, Some("bytes=-50")));
         assert_eq!(r.headers().get(header::CONTENT_RANGE).unwrap(), "bytes 8388658-8388707/8388708");
 
         // 越界 → 416
-        let r = serve(req(&url, Some("bytes=99999999-")));
+        let r = serve_base(None, req(&url, Some("bytes=99999999-")));
         assert_eq!(r.status(), StatusCode::RANGE_NOT_SATISFIABLE);
 
         // 文件不存在 → 404
-        let r = serve(req("read4ever-stream://localhost/%E4%B8%8D%E5%AD%98%E5%9C%A8.bin", Some("bytes=0-")));
+        let r = serve_base(None, req("read4ever-stream://localhost/%E4%B8%8D%E5%AD%98%E5%9C%A8.bin", Some("bytes=0-")));
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
 
@@ -374,7 +378,7 @@ mod tests {
     fn content_matches_file_bytes() {
         let p = temp_file("b.bin", 1000);
         let url = format!("read4ever-stream://localhost/{}", enc(&p));
-        let r = serve(req(&url, Some("bytes=10-19")));
+        let r = serve_base(None, req(&url, Some("bytes=10-19")));
         let raw = fs::read(&p).unwrap();
         assert_eq!(&r.body()[..], &raw[10..20]);
     }
@@ -395,7 +399,7 @@ mod tests {
 
         let target = format!("{}::media/v.mp4", zpath.to_str().unwrap());
         let url = format!("read4ever-stream://localhost/{}", enc(std::path::Path::new(&target)));
-        let r = serve(req(&url, Some("bytes=100-149")));
+        let r = serve_base(None, req(&url, Some("bytes=100-149")));
         assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(r.headers().get(header::CONTENT_TYPE).unwrap(), "video/mp4");
         assert_eq!(r.headers().get(header::CONTENT_RANGE).unwrap(), "bytes 100-149/5000");
@@ -414,7 +418,7 @@ mod tests {
         w2.finish().unwrap();
         let target2 = format!("{}::c.bin", zpath2.to_str().unwrap());
         let url2 = format!("read4ever-stream://localhost/{}", enc(std::path::Path::new(&target2)));
-        let r2 = serve(req(&url2, Some("bytes=0-1")));
+        let r2 = serve_base(None, req(&url2, Some("bytes=0-1")));
         assert_eq!(r2.status(), StatusCode::NOT_FOUND);
     }
 
@@ -423,14 +427,14 @@ mod tests {
         // 远程 zip 复合目标：显式拒绝（前端不会生成该 URL，纯防御）
         let target = "smb://sid/share/v.zip::e.mp4";
         let url = format!("read4ever-stream://localhost/{}", enc(std::path::Path::new(target)));
-        let r = serve(req(&url, Some("bytes=0-1")));
+        let r = serve_base(None, req(&url, Some("bytes=0-1")));
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
         assert!(String::from_utf8_lossy(r.body()).contains("远程 zip"));
 
         // 无凭证配置的 smb 路径：resolve 即败 → 404 带中文说明（不触网，确定性）
         let target2 = "smb://nosuchid/share/v.mp4";
         let url2 = format!("read4ever-stream://localhost/{}", enc(std::path::Path::new(target2)));
-        let r2 = serve(req(&url2, Some("bytes=0-1")));
+        let r2 = serve_base(None, req(&url2, Some("bytes=0-1")));
         assert_eq!(r2.status(), StatusCode::NOT_FOUND);
         assert!(String::from_utf8_lossy(r2.body()).contains("SMB"));
     }

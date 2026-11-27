@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use tauri::Emitter;
 
 use crate::encoding::encode_text;
+use crate::pathmap;
 use crate::plugin_pkg;
 use crate::reorder::{looks_like_hard_lines, reorder_text};
 use crate::seqfile::{find_next_file, find_prev_file};
@@ -43,6 +44,8 @@ pub async fn open_text_file(
     if smb::is_smb_path(&path) {
         return smb::open_text(&path, &smb_cache_dir(&app)?, encoding.as_deref()).await;
     }
+    // 入参还原/出参存储化（pathmap：桌面恒等映射，路径逐字节不变）
+    let path = pathmap::abs_in(&app, &path);
     if is_zip_file(&path) {
         return Err("这是一个 zip 文件，请使用 open_zip_file".into());
     }
@@ -57,7 +60,7 @@ pub async fn open_text_file(
         content,
         encoding: enc.to_string(),
         file_name,
-        file_path: path,
+        file_path: pathmap::stored_in(&app, &path),
         is_hard_lines: hard,
         note: None,
     })
@@ -70,16 +73,18 @@ pub async fn open_zip_file(app: AppHandle, path: String, natural: bool) -> Resul
     if smb::is_smb_path(&path) {
         return smb::list_zip(&path, &smb_cache_dir(&app)?, natural).await;
     }
+    let path = pathmap::abs_in(&app, &path);
     crate::zipfile::list_zip_files(&path, natural).await
 }
 
 /// 读取磁盘文件原始字节（二进制插件用；前端 invoke 得到 ArrayBuffer）
 #[tauri::command]
-pub async fn read_file_bytes(path: String) -> Result<Response, String> {
+pub async fn read_file_bytes(app: AppHandle, path: String) -> Result<Response, String> {
     if smb::is_smb_path(&path) {
         let bytes = smb::read_all(&path).await?;
         return Ok(Response::new(bytes));
     }
+    let path = pathmap::abs_in(&app, &path);
     let bytes = fs::read(&path).map_err(|e| format!("读取文件失败: {}", e))?;
     Ok(Response::new(bytes))
 }
@@ -95,6 +100,7 @@ pub async fn read_zip_entry_bytes(
         let bytes = smb::read_zip_entry_raw(&path, &entry_name, &smb_cache_dir(&app)?).await?;
         return Ok(Response::new(bytes));
     }
+    let path = pathmap::abs_in(&app, &path);
     let bytes = crate::zipfile::read_zip_entry_raw(&path, &entry_name).await?;
     Ok(Response::new(bytes))
 }
@@ -107,17 +113,27 @@ pub async fn read_zip_entry(
     entry_name: String,
     encoding: Option<String>,
 ) -> Result<FileContent, String> {
-    let (content, enc) = if smb::is_smb_path(&path) {
-        smb::read_zip_entry_text(&path, &entry_name, encoding.as_deref(), &smb_cache_dir(&app)?)
-            .await?
+    // (正文, 编码, 复合出参路径)：smb 原样透传；本地经 pathmap 还原/存储化
+    let (content, enc, file_path) = if smb::is_smb_path(&path) {
+        let (c, e) = smb::read_zip_entry_text(
+            &path,
+            &entry_name,
+            encoding.as_deref(),
+            &smb_cache_dir(&app)?,
+        )
+        .await?;
+        (c, e, format!("{}::{}", path, entry_name))
     } else {
-        read_zip_entry_inner(&path, &entry_name, encoding.as_deref()).await?
+        let path = pathmap::abs_in(&app, &path);
+        let (c, e) = read_zip_entry_inner(&path, &entry_name, encoding.as_deref()).await?;
+        // 复合串以存储化 zip 路径构建：历史/书签里的「zip::条目」跨容器路径变化可回放
+        let fp = format!("{}::{}", pathmap::stored_in(&app, &path), entry_name);
+        (c, e, fp)
     };
     let hard = looks_like_hard_lines(&content);
-    let file_path = format!("{}::{}", path, entry_name);
     Ok(FileContent {
         content,
-        encoding: enc.to_string(),
+        encoding: enc,
         file_name: entry_name,
         file_path,
         is_hard_lines: hard,
@@ -127,14 +143,16 @@ pub async fn read_zip_entry(
 
 /// 保存文本到文件（另存为）
 #[tauri::command]
-pub fn save_text_file(path: String, content: String, encoding: String) -> Result<(), String> {
+pub fn save_text_file(app: AppHandle, path: String, content: String, encoding: String) -> Result<(), String> {
+    let path = pathmap::abs_in(&app, &path);
     let bytes = encode_text(&content, &encoding);
     fs::write(&path, &bytes).map_err(|e| format!("保存失败: {}", e))
 }
 
 /// 局部编辑保存：将修改后的完整内容写回原文件
 #[tauri::command]
-pub fn edit_save(path: String, content: String, encoding: String) -> Result<(), String> {
+pub fn edit_save(app: AppHandle, path: String, content: String, encoding: String) -> Result<(), String> {
+    let path = pathmap::abs_in(&app, &path);
     let bytes = encode_text(&content, &encoding);
     fs::write(&path, &bytes).map_err(|e| format!("编辑保存失败: {}", e))
 }
@@ -151,7 +169,8 @@ pub async fn find_next(app: AppHandle, path: String, natural: bool) -> Result<Op
     if smb::is_smb_path(&path) {
         return smb::find_sibling(&path, true, natural, &smb_cache_dir(&app)?).await;
     }
-    Ok(find_next_file(&path, natural))
+    let path = pathmap::abs_in(&app, &path);
+    Ok(find_next_file(&path, natural).map(|p| pathmap::stored_in(&app, &p)))
 }
 
 /// 按序号找上一个文件（natural=true 自然排序，false 序号逻辑）
@@ -160,7 +179,8 @@ pub async fn find_prev(app: AppHandle, path: String, natural: bool) -> Result<Op
     if smb::is_smb_path(&path) {
         return smb::find_sibling(&path, false, natural, &smb_cache_dir(&app)?).await;
     }
-    Ok(find_prev_file(&path, natural))
+    let path = pathmap::abs_in(&app, &path);
+    Ok(find_prev_file(&path, natural).map(|p| pathmap::stored_in(&app, &p)))
 }
 
 /// 加载持久化数据
@@ -300,6 +320,7 @@ pub async fn list_dir(app: AppHandle, path: String, natural: bool) -> Result<Vec
         let entries = smb::list_dir(&path, &smb_cache_dir(&app)?, natural).await?;
         return Ok(entries.into_iter().map(|e| e.entry).collect());
     }
+    let path = pathmap::abs_in(&app, &path);
     let rd = fs::read_dir(&path).map_err(|e| format!("无法读取目录 {}: {}", path, e))?;
     let mut entries: Vec<FileEntry> = Vec::new();
     for item in rd.flatten() {
@@ -317,7 +338,7 @@ pub async fn list_dir(app: AppHandle, path: String, natural: bool) -> Result<Vec
             .unwrap_or(0);
         entries.push(FileEntry {
             name,
-            path: item.path().to_string_lossy().to_string(),
+            path: pathmap::stored_in(&app, item.path().to_string_lossy().as_ref()),
             is_dir: ft.is_dir(),
             size: if ft.is_dir() { 0 } else { md.len() },
             mtime,
@@ -341,9 +362,9 @@ pub async fn list_dir(app: AppHandle, path: String, natural: bool) -> Result<Vec
 /// Trash/（D6，重名自动编号）。前端契约两端一致（只传 path）
 #[tauri::command]
 pub fn trash_path(app: AppHandle, path: String) -> Result<(), String> {
+    let path = pathmap::abs_in(&app, &path);
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     {
-        let _ = app;
         trash::delete(&path).map_err(|e| format!("删除失败: {}", e))
     }
     #[cfg(target_os = "ios")]
@@ -357,7 +378,6 @@ pub fn trash_path(app: AppHandle, path: String) -> Result<(), String> {
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "ios")))]
     {
-        let _ = app;
         Err("此平台不支持删除".into())
     }
 }
@@ -438,7 +458,9 @@ fn move_rename_or_copy(src: &Path, dest: &Path) -> Result<(), String> {
 
 /// 移动文件/目录到目标目录（归档），返回新路径
 #[tauri::command]
-pub fn move_path(from: String, to_dir: String) -> Result<String, String> {
+pub fn move_path(app: AppHandle, from: String, to_dir: String) -> Result<String, String> {
+    let from = pathmap::abs_in(&app, &from);
+    let to_dir = pathmap::abs_in(&app, &to_dir);
     let src = PathBuf::from(&from);
     let name = src
         .file_name()
@@ -450,33 +472,35 @@ pub fn move_path(from: String, to_dir: String) -> Result<String, String> {
         return Err("目标目录已存在同名文件".into());
     }
     move_rename_or_copy(&src, &dest).map_err(|e| format!("移动失败: {}", e))?;
-    Ok(dest.to_string_lossy().to_string())
+    Ok(pathmap::stored_in(&app, &dest.to_string_lossy()))
 }
 
 /// 同目录重命名，返回新路径
 #[tauri::command]
-pub fn rename_path(from: String, new_name: String) -> Result<String, String> {
+pub fn rename_path(app: AppHandle, from: String, new_name: String) -> Result<String, String> {
     let new_name = new_name.trim();
     if has_invalid_name_char(new_name) {
         return Err("名称不能为空，且不能包含 / \\ : 字符".into());
     }
+    let from = pathmap::abs_in(&app, &from);
     let src = PathBuf::from(&from);
     let parent = src.parent().ok_or("路径缺少父目录")?;
     let dest = unique_child(parent, new_name);
     fs::rename(&src, &dest).map_err(|e| format!("重命名失败: {}", e))?;
-    Ok(dest.to_string_lossy().to_string())
+    Ok(pathmap::stored_in(&app, &dest.to_string_lossy()))
 }
 
 /// 在目录下新建文件夹，返回新路径
 #[tauri::command]
-pub fn make_dir(parent: String, name: String) -> Result<String, String> {
+pub fn make_dir(app: AppHandle, parent: String, name: String) -> Result<String, String> {
     let name = name.trim();
     if has_invalid_name_char(name) {
         return Err("名称不能为空，且不能包含 / \\ : 字符".into());
     }
+    let parent = pathmap::abs_in(&app, &parent);
     let dest = unique_child(Path::new(&parent), name);
     fs::create_dir_all(&dest).map_err(|e| format!("创建失败: {}", e))?;
-    Ok(dest.to_string_lossy().to_string())
+    Ok(pathmap::stored_in(&app, &dest.to_string_lossy()))
 }
 
 /* ========== 外部插件包（.rbplugin）基础能力 ========== */
