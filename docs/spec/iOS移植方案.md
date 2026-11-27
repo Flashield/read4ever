@@ -22,11 +22,13 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 - Tauri 2 官方稳定支持 iOS；需 macOS + 完整 Xcode + rustup targets（`aarch64-apple-ios`、`aarch64-apple-ios-sim`）
 - **`tauri-plugin-dialog` 在 iOS**：
-  - ~~`open()` 目录导航完全失效~~（票 12 在 iOS 18.0 runtime 的实测）→ **2026-11-27 晚根因定性与解锁**：18.0 runtime 的「文件」App 崩溃栈实证 **UIKitCore 加载设备圆角/灵动岛遮罩资源抛异常**（`-[_UIScreenComplexBoundingPathUtilities _loadBitmapForScreen:type:]`，SIGABRT）——文档浏览器 UI 栈（Files App 与 UIDocumentPicker 共用）整体损坏，非 tauri 插件或应用层问题。**升级 Xcode 26.3 + iOS 26.3.1 runtime（23D8133 universal，Intel 兼容）后实测：pick→进文件夹→选文件→导入→打开全链路可用**（票 14 移动端管线在模拟器验收通过，标签名 `(1)` 后缀即导入编号实证）；iOS 18.0 runtime 废弃。**Intel 毛刺备注**：26.3.1 上 Files 转场动画偶发 SIGSEGV（`_UINavigationParallaxTransition` use-after-free）、picker 助手服务（com.apple.DocumentManager.Service）偶崩需重试，功能可达但不够稳；UTType 过滤器仍未专项回归（spike d 待补）。真机 Phase 5 复核仍保留（毛刺是否为 Intel 独有待判）
+  - ~~`open()` 目录导航完全失效~~（票 12 在 iOS 18.0 runtime 的实测）→ **2026-11-27 晚根因定性与解锁**：18.0 runtime 的「文件」App 崩溃栈实证 **UIKitCore 加载设备圆角/灵动岛遮罩资源抛异常**（`-[_UIScreenComplexBoundingPathUtilities _loadBitmapForScreen:type:]`，SIGABRT）——文档浏览器 UI 栈（Files App 与 UIDocumentPicker 共用）整体损坏，非 tauri 插件或应用层问题。**升级 Xcode 26.3 + iOS 26.3.1 runtime（23D8133 universal，Intel 兼容）后实测：pick→进文件夹→选文件→导入→打开全链路可用**（票 14 移动端管线在模拟器验收通过，标签名 `(1)` 后缀即导入编号实证）；iOS 18.0 runtime 废弃。**Intel 毛刺备注**：26.3.1 上 Files 转场动画偶发 SIGSEGV（`_UINavigationParallaxTransition` use-after-free）、picker 助手服务（com.apple.DocumentManager.Service）偶崩需重试，功能可达但不够稳；UTType 过滤器已专项回归（2026-11-27 晚：picker 列表按声明类型过滤正常，spike d ✅）。真机 Phase 5 复核仍保留（毛刺是否为 Intel 独有待判）
   - `directory:true` 不再抛 `FolderPickerNotImplemented`，而是给出目录浏览器（原「硬性不支持」表述过时；其导航可用性随上条一并恢复，未专项回归）
   - `save()` 选编码后系统面板不出现（spike c 实测）→ Phase 4 另存为以兜底路线为主：写 `Exports/` + 提示「可在『文件』App 查看」
   - ~~连锁结论：iOS 文件入口收敛为拖入 /「用其他应用打开」→ `RunEvent::Opened` 原地管线~~（该收敛是 18.0 picker 失效期的临时裁决）；picker 恢复后**票 14 的 pick→importToLibrary→openPath 为移动端主路线**（D2 通道一如原设计），拖入/原地管线保留为通道二不变；书库目录经 UIFileSharingEnabled 在「文件」App 可见可管理（Files 在 26.3.1 已正常，管理项未专项回归）
-  - 拖入交付物落在应用容器 `Inbox/`（Files App 可见 4 items 即证）——Inbox 即通道一导入落点的天然实现，票 14 沿用
+  - 拖入交付物落在 **`Documents/Inbox/`**（系统投递目录，Files App 可见；2026-11-27 晚实证 main.js.txt 投递于此）——注意与票 14 书库导入落点 `Documents/Read4Ever/Inbox/` 是两个目录
+  - **拖入窗口投递按 `CFBundleDocumentTypes` 精确类型过滤**（2026-11-27 晚矩阵实测）：`.txt`（精确命中 `public.plain-text`）投递成功并自动打开；`.zip`（精确命中 `public.zip-archive`）投递成功（样例 GB18030 开条目正常）；`.md`（conforms to plain-text 但未精确声明）被拒且弹宿主错误「Simulator device failed to open」；`.rbplugin`（动态 UTI）静默拒收、不进沙盒——**conformance 匹配不可靠，吃新类型必须精确声明**（`.md` 补 `net.daringfireball.markdown`；`.rbplugin` 导出自定义 UTI conforming to `public.zip-archive` 再列入 LSItemContentTypes），归 4b 原地通道一并做
+  - 拖入直开**不导入**：投递物在系统 Inbox 原地直接打开，存档（tabs/history）落**绝对容器路径**——真机重装容器 UUID 必变，条目即死（模拟器杀进程重启不受影响）；4b「拖入→导入→开副本」的动机实证（2026-11-27 晚）
 - iOS 编译卡点现状：~~`trash` crate 与 `lib.rs` 托盘/菜单未门控~~（票 11 已修：桌面三平台长格式门控表 + iOS 表引 objc2-ui-kit）
 - `RunEvent::Opened { urls }` 在 tauri 2.12.5 存在——Files.app「用其他应用打开」的原地 URL 事件通道可用（D2 通道二的依据；拖入模拟器窗口走同一通道）
 - 环境现状（2026-11-27 晚更新）：**Xcode 26.3 与 16.0 并存**（xip 手动解压入 `/Applications/Xcode.app`，xcode-select 指向 26.3；Intel + macOS 15.8 可装的最高版，26.4+ 需 Tahoe；旧版待 26.3 下完整构建跑通后再删）；**iOS 26.3.1 runtime 已装**（`xcodebuild -downloadPlatform iOS`，下载走后台会话、中断后重跑同命令即接管续传；换 Xcode 后须 `sudo xcodebuild -license accept` + `sudo xcodebuild -runFirstLaunch` 刷新系统组件）；iOS 18.0 runtime 已废弃待删（`xcrun simctl runtime delete com.apple.CoreSimulator.SimRuntime.iOS-18-0` + `xcrun simctl delete unavailable`）；rust targets `aarch64-apple-ios-sim`（门禁用）/`aarch64-apple-ios`/`x86_64-apple-ios`（tauri init 自动补）；`gen/apple` 已初始化入库（票 12）；Mac 为 Intel——xcodegen 装 release 通用二进制（brew 无 Intel bottle），tauri archive 无签名团队时失败（借其构建产物 + 手动灌 assets 绕行，见 `scripts/wizard/ios-sim-setup.sh`）
@@ -85,6 +87,8 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 **验证**：Linux `cargo test`；桌面会话 diff——`read4ever.json` 中路径与改造前逐字节同形（恒等映射实证）；模拟器导入→杀进程重装→恢复上次阅读位置；"上/下一个文件"遍历导入副本；`.rbplugin` 端到端安装；Files.app「用 Read4Ever 打开」→ 杀进程 → 凭授权凭据恢复。
 
+**验收记录（2026-11-27 晚，iOS 26.3.1 模拟器，全绿项）**：导入→杀进程→重启恢复 ✅——恢复走 tab 存档、**书库相对令牌**、激活下标正确（pathmap 设计实证）；`.rbplugin` 端到端安装 ✅——pick→导入 `Read4Ever/Inbox/`（22225 字节与源包一致）→解包 `plugins/markdown-viewer/`（main.js+manifest.json）→blob 加载→接管 `.md` 打开全通。「Files.app 用 Read4Ever 打开→凭授权凭据恢复」待 4b 建设（本就属 4b）。附带记录（非 blocker）：插件文件不入 `history[]`（upsertHistory 仅文本装载路径，桌面/移动同行为，双轨制=历史面板记文本史、启动恢复走 tab 存档 f8729dc；插件是否入历史待产品裁决）；markdown-viewer 不持久化滚动进度（PDF/EPUB 经 pluginSettings 自存，markdown 未做）；「上/下一个文件」遍历导入副本未专项回归。
+
 ### Phase 3 — 移动阅读 UX 适配（大头在 CSS）
 
 1. `src/styles.css` 移动媒体查询块：隐藏 `#menu-bar`；工具栏精简；右面板/文件夹侧栏改全屏 overlay；输入框 ≥16px（防 iOS 聚焦缩放）；`overscroll-behavior: contain`
@@ -130,9 +134,9 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 - **S1** picker 返回的 Caches 副本 Rust 可读性 → ~~2026-11-27 结论：不可验证（picker 目录导航失效）~~ → runtime 升级后 picker 已可用（见 §2），但票 14 已按**导入路线**落地，本 spike 原问题不再需要验证；`fileAccessMode` 一说作废维持
 - **S2** `save()` iOS 写回语义 → **2026-11-27 结论：系统面板不出现**，Phase 4 兜底转正（写 `Exports/` + 提示「文件 App 可见」）
-- **S3** WKWebView 内 blob-URL 动态 `import()`（`.rbplugin` 加载器）→ 失败则 `data:` URL 或 eval shim，改动收敛在 `src/plugins/loader.ts`；~~.rbplugin 经 picker 安装受 S1 连累不可用~~（runtime 升级后此路恢复可行，未专项回归；票 14 后原地事件/桌面预装仍为主路线）
+- **S3** WKWebView 内 blob-URL 动态 `import()`（`.rbplugin` 加载器）→ **2026-11-27 晚模拟器实测通过**：markdown-viewer 经 picker 安装后 blob 加载成功、接管 `.md` 打开正常（改动收敛在 `src/plugins/loader.ts` 的预案不需要）；拖入 `.rbplugin` 安装另受 UTType 未声明所阻（见 §2 矩阵），归 4b 精确声明后接通
 - **S6 SMB 视频流式**：模拟器连真实 NAS 播放/seek，验证 WKWebView 媒体元素经 WKURLSchemeHandler 发起的 Range 请求得到 206/Content-Range 正确响应（注意 AVPlayer 的探测区间与 seek 任务取消语义）；降级预案：异常平台 `streamUrlFor` 返回 null 回退整读（受 1 GB 上限），大文件引导「缓存到本地」。桌面已实现零新增依赖
-- 软风险：小屏键盘遮挡查找栏（visualViewport 兜底）、~~UTType 过滤器可能不生效（S1 连累无从验证）~~（26.3.1 上已可验证，未专项回归）、老设备大文本渲染、7 天重签节奏、**Intel 模拟器 26.3.1 偶发转场崩溃**（见 §2 毛刺备注，影响的是系统 App/picker 助手，暂未波及本应用）
+- 软风险：小屏键盘遮挡查找栏（visualViewport 兜底）、~~UTType 过滤器可能不生效（S1 连累无从验证）~~（2026-11-27 晚已回归：picker 过滤正常，spike d ✅；拖入侧按精确类型过滤见 §2 矩阵）、老设备大文本渲染、7 天重签节奏、**Intel 模拟器 26.3.1 偶发转场崩溃**（见 §2 毛刺备注，影响的是系统 App/picker 助手，暂未波及本应用）
 
 ## 7. 不改动清单（桌面回归保护）
 
