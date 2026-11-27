@@ -366,7 +366,7 @@ say "（目标歧义落回真机路径），但其『构建』阶段正常产出
 say "不灌包内 assets（前端为空会白屏）。路径：build 拿产物（archive 失败属预期）"
 say "→ npm run build 后把 dist 灌进包内 assets → simctl 安装启动。"
 say ""
-say "① tauri ios build --debug --target $SIM_TARGET（增量 1–3 分钟）…"
+say "① tauri ios build --debug --target ${SIM_TARGET}（增量 1–3 分钟）…"
 (cd "$REPO" && npm run tauri ios build -- --debug --target "$SIM_TARGET" > /tmp/rb_ios_devbuild.log 2>&1) || true
 grep -q "BUILD SUCCEEDED\|ARCHIVE FAILED" /tmp/rb_ios_devbuild.log || { warn "构建未完成，日志末尾："; tail -15 /tmp/rb_ios_devbuild.log | sed 's/^/    /'; exit 1; }
 say "   ✓ 构建阶段完成（随后的 archive 失败已忽略）"
@@ -383,7 +383,7 @@ open -a Simulator
 sleep 6
 xcrun simctl install booted "$APP"
 xcrun simctl launch booted "$BUNDLE_ID"
-say "   ✓ 已启动 $BUNDLE_ID（自包含包，无需 vite）"
+say "   ✓ 已启动 ${BUNDLE_ID}（自包含包，无需 vite）"
 say ""
 note "   GB18030 快速实证（可选）：用启动参数直接开样例 zip——"
 note "   xcrun simctl launch booted $BUNDLE_ID \"$SAMPLE_ZIP\""
