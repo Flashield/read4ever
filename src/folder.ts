@@ -68,7 +68,15 @@ function closeFolderPanel(): void {
 
 /** 弹出目录选择框并打开所选文件夹 */
 export async function pickFolder(): Promise<void> {
-  const dir = await api.pickDirectory();
+  let dir: string | null;
+  try {
+    dir = await api.pickDirectory();
+  } catch {
+    // iOS 硬性不支持目录选择（FolderPickerNotImplemented，docs/spec/iOS移植方案.md §2）；
+    // 书库目录路线在票 14 落地，此处至少给出反馈而非静默
+    app.toast("iOS 暂不支持选择目录");
+    return;
+  }
   if (!dir) return;
   await openFolderPanel();
   await setRoot(dir);

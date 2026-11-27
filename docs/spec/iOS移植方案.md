@@ -2,7 +2,7 @@
 
 > 状态：已定稿，实施中。功能实现现状以 README 与 git 历史为准，本文件只承载设计决策与实施计划。
 > 路线：**续用 Tauri 2**（`tauri ios init` 路径）：Rust 核心 100% 复用，前端复用 + 移动端适配，首版目标为 **2026-11-06 复审范围的完整功能对等**——此后桌面新增的多标签页、媒体坞、设置中心等功能随共享前端自然带入并保证可用，其触屏专项适配不在本方案（后续另立方案）。
-> 修订：2026-10-26 定稿 → 2026-11-06 复审裁决（文件模型改双通道、新增 D7–D12，均已并入正文）→ 2026-11-26 统一重写（消除两稿叠加的行内注记，以仓库现状仲裁）。
+> 修订：2026-10-26 定稿 → 2026-11-06 复审裁决（文件模型改双通道、新增 D7–D12，均已并入正文）→ 2026-11-26 统一重写（消除两稿叠加的行内注记，以仓库现状仲裁）→ **2026-11-27 模拟器实测修订**（票 12：dialog 三管线实测结论与文件入口收敛，见 §2/§6；编译门禁与平台检测票 11 落地）。
 
 ## 1. 背景与约束
 
@@ -18,16 +18,18 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 - 项目已移动就绪：Tauri 2.12.5、`crate-type` 含 `staticlib/cdylib`、`#[cfg_attr(mobile, tauri::mobile_entry_point)]` 已就位
 - 后端通信收敛在 `api.ts`，`mock_backend.ts` 已提供后端抽象，前端无框架包袱
 
-## 2. 平台事实（2026-11-06 实测，含两条纠错）
+## 2. 平台事实（2026-11-06 实测 + 2026-11-27 模拟器实测修订）
 
 - Tauri 2 官方稳定支持 iOS；需 macOS + 完整 Xcode + rustup targets（`aarch64-apple-ios`、`aarch64-apple-ios-sim`）
-- `tauri-plugin-dialog` 在 iOS：
-  - `open()` 可选文件，但所选文件被 Swift 侧拷到 `Library/Caches`（**可被系统清除**，必须尽快导入拷贝）
-  - `directory:true` **硬性不支持**（`FolderPickerNotImplemented`）
-  - `save()` 已实现（导出模式 picker；写回语义待真机 spike S2）
-- iOS 编译卡点现状：`trash` crate 与 `lib.rs` 托盘/菜单未门控。其余均已就绪——**纠错一**：2026-10-26 记录的 objc2 卡点不存在，objc2 全系（含 objc2-ui-kit 0.3.2）已可编译；**纠错二**：`tray-icon` feature 由 tauri 内部按 desktop 门控，对 mobile 无害，无需处理
-- `RunEvent::Opened { urls }` 在 tauri 2.12.5 存在——Files.app「用其他应用打开」的原地 URL 事件通道可用（D2 通道二的依据）
-- 环境现状：iOS 模拟器 runtime 未安装（需 `xcodebuild -downloadPlatform iOS` 或 Xcode Settings→Platforms，数 GB 下载）；rust target 仅装 `aarch64-apple-ios-sim`（真机 target 待 Phase 5）；`gen/apple` 未初始化；`icons/ios/` 已生成可复用
+- **`tauri-plugin-dialog` 在 iOS（2026-11-27 模拟器实测修订，推翻 11-06 三条预期）**：
+  - `open()` 面板能唤起、能切换位置（iCloud 需登录），但**目录导航完全失效**：任何位置下文件夹都可选中、长按出属性菜单，单击/双击均不进入（模拟器实测；真机待 Phase 5 复核同一现象）。→ **pick→选文件 管线在 iOS 不可用**，UTType 过滤器无从验证（spike d 并入此结论）
+  - `directory:true` 不再抛 `FolderPickerNotImplemented`，而是给出同一个导航失效的 browser（原「硬性不支持」表述过时）
+  - `save()` 选编码后系统面板不出现（spike c 实测）→ Phase 4 另存为以兜底路线为主：写 `Exports/` + 提示「可在『文件』App 查看」
+  - **连锁结论：iOS 文件入口收敛为拖入 /「用其他应用打开」→ `RunEvent::Opened` 原地管线**（已实证）；书库目录经 UIFileSharingEnabled 在「文件」App 直接可见可管理，#14 通道一的导入来源从「pick→import」改为「原地事件驱动 / 书库目录文件管理」
+  - 拖入交付物落在应用容器 `Inbox/`（Files App 可见 4 items 即证）——Inbox 即通道一导入落点的天然实现，票 14 沿用
+- iOS 编译卡点现状：~~`trash` crate 与 `lib.rs` 托盘/菜单未门控~~（票 11 已修：桌面三平台长格式门控表 + iOS 表引 objc2-ui-kit）
+- `RunEvent::Opened { urls }` 在 tauri 2.12.5 存在——Files.app「用其他应用打开」的原地 URL 事件通道可用（D2 通道二的依据；拖入模拟器窗口走同一通道）
+- 环境现状（2026-11-27 已就绪）：iOS 18.0 模拟器 runtime 已装；rust targets `aarch64-apple-ios-sim`（门禁用）/`aarch64-apple-ios`/`x86_64-apple-ios`（tauri init 自动补）；`gen/apple` 已初始化入库（票 12）；Mac 为 Intel——xcodegen 装 release 通用二进制（brew 无 Intel bottle），tauri archive 无签名团队时失败（借其构建产物 + 手动灌 assets 绕行，见 `scripts/wizard/ios-sim-setup.sh`）
 
 ## 3. 核心设计决策
 
@@ -126,11 +128,11 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 ## 6. 验证与风险（spike）
 
-- **S1** picker 返回的 Caches 副本 Rust 可读性 → 受限则用 `fileAccessMode:'copy'` 或同会话立即拷贝
-- **S2** `save()` iOS 写回语义 → Phase 4 有兜底
-- **S3** WKWebView 内 blob-URL 动态 `import()`（`.rbplugin` 加载器）→ 失败则 `data:` URL 或 eval shim，改动收敛在 `src/plugins/loader.ts`
+- **S1** picker 返回的 Caches 副本 Rust 可读性 → **2026-11-27 结论：不可验证**（picker 目录导航失效，文件到不了选取步骤）；连同 open() 失效，`fileAccessMode` 一说作废，导入路线见 §2 修订
+- **S2** `save()` iOS 写回语义 → **2026-11-27 结论：系统面板不出现**，Phase 4 兜底转正（写 `Exports/` + 提示「文件 App 可见」）
+- **S3** WKWebView 内 blob-URL 动态 `import()`（`.rbplugin` 加载器）→ 失败则 `data:` URL 或 eval shim，改动收敛在 `src/plugins/loader.ts`；另：**.rbplugin 经 picker 安装同样受 S1 连累不可用**，装法改经原地事件（CFBundleDocumentTypes 补 .rbplugin 类型）或桌面装好随同步
 - **S6 SMB 视频流式**：模拟器连真实 NAS 播放/seek，验证 WKWebView 媒体元素经 WKURLSchemeHandler 发起的 Range 请求得到 206/Content-Range 正确响应（注意 AVPlayer 的探测区间与 seek 任务取消语义）；降级预案：异常平台 `streamUrlFor` 返回 null 回退整读（受 1 GB 上限），大文件引导「缓存到本地」。桌面已实现零新增依赖
-- 软风险：小屏键盘遮挡查找栏（visualViewport 兜底）、UTType 过滤器可能不生效、老设备大文本渲染、7 天重签节奏
+- 软风险：小屏键盘遮挡查找栏（visualViewport 兜底）、~~UTType 过滤器可能不生效~~（S1 连累无从验证）、老设备大文本渲染、7 天重签节奏
 
 ## 7. 不改动清单（桌面回归保护）
 
