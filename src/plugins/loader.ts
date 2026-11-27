@@ -4,6 +4,7 @@
    外部插件代码只拿到 PluginOpenContext 里的受控能力，不 import 宿主模块。 */
 import { api } from "../api";
 import * as app from "../app";
+import { isMobile } from "../platform";
 import * as registry from "./registry";
 import type { Read4EverPlugin } from "./types";
 
@@ -76,12 +77,16 @@ async function reloadExternalPlugins(): Promise<void> {
   void import("../folder").then((f) => f.refreshPanel());
 }
 
-/** 安装向导：选择 .rbplugin → 后端解包 → 重载 */
+/** 安装向导：选择 .rbplugin → 后端解包 → 重载。
+ *  移动端先导入书库再装（spike(b)/S3：picker 只给 Caches 副本易失，
+ *  装导入副本；票 14，D2 通道一） */
 async function installPluginDialog(): Promise<void> {
   const p = await api.pickPluginFile();
   if (!p) return;
   try {
-    const info = await api.installPlugin(p);
+    // 移动端先导入书库再装（spike(b)/S3：picker 只给 Caches 副本易失，票 14）
+    const target = isMobile() ? await api.importToLibrary(p) : p;
+    const info = await api.installPlugin(target);
     app.toast(`已安装 ${info.name} v${info.version}`);
     await reloadExternalPlugins();
   } catch (e) {

@@ -504,7 +504,11 @@ const fsJoin = (dir: string, name: string): string => dir.replace(/[\\/]+$/, "")
 function fsParts(p: string): string[] {
   const norm = p.replace(/\//g, "\\");
   const rel = norm.startsWith(MOCK_FOLDER) ? norm.slice(MOCK_FOLDER.length) : norm;
-  return rel.split("\\").filter(Boolean);
+  // "." 段规范化掉（票 14：书库根存储令牌 "."，get_library_dir 契约与真实后端一致；
+  // 真实文件系统不存在名为 "." 的目录，过滤无副作用）
+  return rel
+    .split("\\")
+    .filter((s) => s && s !== ".");
 }
 
 function fsGet(p: string): MockFsNode | null {
@@ -525,6 +529,34 @@ function fsParentOf(p: string): { dir: Extract<MockFsNode, { dir: true }>; name:
   const dirPath = MOCK_FOLDER + (parts.length ? "\\" + parts.join("\\") : "");
   const parent = fsGet(dirPath);
   return parent && parent.dir ? { dir: parent, name, dirPath } : null;
+}
+
+/** 逐段确保目录存在（import_files 的 dest 子目录用），返回目录节点 */
+function fsEnsureDir(p: string): MockDirNode | null {
+  let node: MockFsNode = mockFsRoot;
+  for (const part of fsParts(p)) {
+    if (!node.dir) return null;
+    let next = node.children.get(part);
+    if (!next) {
+      next = mockDir({});
+      node.children.set(part, next);
+    }
+    node = next;
+  }
+  return node.dir ? node : null;
+}
+
+/** 目录内不重名：name.txt 冲突 → name(1).txt（与后端 unique_child 同规则） */
+function mockUniqueName(dir: MockDirNode, name: string): string {
+  if (!dir.children.has(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 1; i < 1000; i++) {
+    const cand = `${stem}(${i})${ext}`;
+    if (!dir.children.has(cand)) return cand;
+  }
+  return name;
 }
 
 /* ========== 演示 SMB 服务器（远程面板用；路径用 "/" 分隔） ========== */
@@ -809,28 +841,44 @@ window.__TAURI_INTERNALS__ = {
       case "find_next":
       case "find_prev": {
         const p = String(args.path);
+        // smb 与本地共用的邻接规则：同目录同扩展名，按自然/序号排序取邻
+        const sibling = (
+          dirNode: MockDirNode,
+          cur: string,
+          natural: boolean,
+          next: boolean
+        ): string | null => {
+          const ext = (cur.split(".").pop() || "txt").toLowerCase();
+          const names = [...dirNode.children.keys()]
+            .filter((n) => {
+              const child = dirNode.children.get(n)!;
+              return !child.dir && (n.split(".").pop() || "txt").toLowerCase() === ext;
+            })
+            .sort(natural ? naturalCompare : mockSeqSort);
+          const i = names.indexOf(cur);
+          if (next) {
+            const n = i >= 0 ? names[i + 1] : names[0];
+            return n ?? null;
+          }
+          return i <= 0 ? null : (names[i - 1] ?? null);
+        };
         if (p.startsWith("smb://")) {
           const slash = p.lastIndexOf("/");
           const dir = p.slice(0, slash);
-          const cur = p.slice(slash + 1);
           const node = smbGet(dir);
+          const cur = p.slice(slash + 1);
           if (!node || !node.dir || !cur) return Promise.resolve(null);
-          const ext = (cur.split(".").pop() || "txt").toLowerCase();
-          const names = [...node.children.keys()]
-            .filter((n) => {
-              const child = node.children.get(n)!;
-              return !child.dir && (n.split(".").pop() || "txt").toLowerCase() === ext;
-            })
-            .sort(Boolean(args.natural) ? naturalCompare : mockSeqSort);
-          const i = names.indexOf(cur);
-          if (cmd === "find_next") {
-            const next = i >= 0 ? names[i + 1] : names[0];
-            return Promise.resolve(next ? `${dir}/${next}` : null);
-          }
-          if (i <= 0) return Promise.resolve(null);
-          return Promise.resolve(`${dir}/${names[i - 1]}`);
+          const name = sibling(node, cur, Boolean(args.natural), cmd === "find_next");
+          return Promise.resolve(name ? `${dir}/${name}` : null);
         }
-        return Promise.resolve(null);
+        // 本地路径（演示 VFS）：导入副本（Inbox/）同样适用
+        const slash = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
+        const dir = p.slice(0, slash);
+        const node = fsGet(dir);
+        const cur = p.slice(slash + 1);
+        if (!node || !node.dir || !cur) return Promise.resolve(null);
+        const name = sibling(node, cur, Boolean(args.natural), cmd === "find_next");
+        return Promise.resolve(name ? fsJoin(dir, name) : null);
       }
       case "list_dir":
       case "smb_list_dir": {
@@ -925,6 +973,46 @@ window.__TAURI_INTERNALS__ = {
         parent.children.set(name, mockDir({}));
         return Promise.resolve(fsJoin(String(args.parent), name));
       }
+      case "import_files": {
+        // 演示导入语义（票 14）：拷入书库（MOCK_FOLDER）下 dest 子目录（缺省 Inbox/），
+        // 重名自动编号——与真实后端 import_into_library 同规则
+        const destRel = String(args.dest ?? "Inbox").replace(/\\/g, "/");
+        const segs = destRel.split("/").filter(Boolean);
+        if (!segs.length || segs.some((s) => s === "." || s === ".." || s.includes(":"))) {
+          return Promise.reject("导入目标子目录不合法: " + args.dest);
+        }
+        const destDirPath = MOCK_FOLDER + "\\" + segs.join("\\");
+        const destDir = fsEnsureDir(destDirPath);
+        if (!destDir) return Promise.reject("导入目录创建失败");
+        const out: string[] = [];
+        for (const p of args.paths as string[]) {
+          // 源内容：虚拟文件系统内直读；演示书/演示 zip 对话框路径不在 VFS 树内
+          //（C:\demo\ 根 vs C:\demo\书库），按名兜底——与 demoContent 的解析顺序一致
+          const node = fsGet(p);
+          let content: string | null = null;
+          if (node && !node.dir) content = node.content;
+          else if (p === ZIP_PATH) content = "(演示 zip 内容)";
+          else {
+            const nameLower = (p.split(/[\\/]/).pop() || "").toLowerCase();
+            const key = Object.keys(DEMO_BOOKS).find(
+              (k) => k === p || k.toLowerCase().endsWith("\\" + nameLower)
+            );
+            if (key) content = DEMO_BOOKS[key].content;
+          }
+          if (content === null) return Promise.reject("源不是可导入文件: " + p);
+          const name = p.split(/[\\/]/).filter(Boolean).pop() || "未命名";
+          const finalName = mockUniqueName(destDir, name);
+          destDir.children.set(finalName, mockFile(content));
+          out.push(fsJoin(destDirPath, finalName));
+        }
+        console.log("[mock] import_files →", out);
+        return Promise.resolve(out);
+      }
+      case "get_library_dir":
+        // 与真实后端同契约：书库根存储令牌 "."（真实后端 get_library_dir 移动端返回值，
+        // abs_in(".") 即根；mock 的 list_dir(".") 走虚拟根，folder 侧栏 LIBRARY_TOKEN
+        // 显示特判分支由此可演示）
+        return Promise.resolve(".");
       case "list_plugins":
         return devPluginsReady.then(() => [
           JSON.parse(JSON.stringify(DEMO_PLUGIN_PKG)),

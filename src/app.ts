@@ -485,7 +485,20 @@ async function openZipEntry(
 export async function openFileDialog(): Promise<void> {
   // 打开对话框的过滤器随启用的插件动态扩展（如图片格式）
   const p = await api.pickOpenFile(plugins.pluginExts());
-  if (p) openPath(p);
+  if (!p) return;
+  if (isMobile()) {
+    // 移动端 picker 只给 Caches 副本（可被系统清除）：先导入书库再打开，
+    // 杀进程重装后一切照旧（票 14，D2 通道一）
+    try {
+      openPath(await api.importToLibrary(p));
+    } catch (e) {
+      showMessage("导入失败", String(e));
+      return;
+    }
+    void import("./folder").then((f) => f.refreshPanel());
+  } else {
+    openPath(p);
+  }
 }
 
 /* ========== 关闭标签页（含其插件视图实例） ========== */
@@ -1572,6 +1585,11 @@ export async function boot(): Promise<void> {
   startOnTopWatch();
 
   window.addEventListener("beforeunload", () => persistNow());
+  // iOS 无可靠 beforeunload（杀进程不触发）：退后台时立即落盘（票 14），
+  // 与 400ms 防抖 persist 并存——后台化的那一刻数据必须是齐的
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) persistNow();
+  });
 
   // 启动自动恢复：tab 描述优先；无描述沿用旧单文件锚点（作为一个 tab 恢复）
   if (s.autoRestore) {

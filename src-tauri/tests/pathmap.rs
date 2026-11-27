@@ -92,6 +92,16 @@ fn stored_from_is_idempotent_for_relative_input() {
     assert_eq!(stored_from(Some(base), "书库/书.txt"), "书库/书.txt");
 }
 
+/// 书库根令牌「.」（票 14）：get_library_dir 在移动端返回 "." 作为书库根本身的
+/// 存储令牌（folder 侧栏以此为根；"." 非空，不触发前端 falsy「未选择」分支）。
+/// abs_in(".") = base.join(".") —— read_dir 可直接读；桌面 get_library_dir
+/// 返回空串（前端 isMobile 门控，不会把空串喂给本层）
+#[test]
+fn library_root_token_dot_resolves_to_base_dir() {
+    let base = Path::new("/Docs/Read4Ever");
+    assert_eq!(abs_from(Some(base), "."), "/Docs/Read4Ever/.");
+}
+
 /// mobile_base 的纯函数核：Documents/ 下取书库根 Read4Ever；无 Documents 则 None
 #[test]
 fn base_from_documents_joins_read4ever_or_none() {

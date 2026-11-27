@@ -4,11 +4,16 @@ import * as app from "./app";
 import { showDropdown, type MenuItemDef } from "./dropdown";
 import { canOpenFile } from "./plugins/registry";
 import { applyPanelWidth, initPanelResize, panelWidth } from "./panels";
+import { isMobile } from "./platform";
 import type { FileEntry } from "./types";
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
 const SCAN_CAP = 2000; // 递归扫描文件数上限
+
+/** 书库根存储令牌（票 14）：get_library_dir 移动端返回值，abs_in(".") 即书库根。
+ *  "." 非空，不触发下方「未选择文件夹」的 falsy 判断；显示名按 rootDisplayName 特判 */
+const LIBRARY_TOKEN = ".";
 
 let root = "";
 let open = false;
@@ -54,6 +59,9 @@ export async function openFolderPanel(): Promise<void> {
   await switchSideTab(s.folderTab === "smb" ? "smb" : "local");
   if (!root && s.lastFolderPath) {
     await setRoot(s.lastFolderPath);
+  } else if (!root && isMobile()) {
+    // 移动端没有「选择任意目录」：根即书库（目录选择 iOS 硬性不支持，ADR 0002）
+    await setRoot(await api.getLibraryDir());
   } else {
     await renderAll();
   }
@@ -66,15 +74,25 @@ function closeFolderPanel(): void {
   document.body.classList.remove("folder-open");
 }
 
-/** 弹出目录选择框并打开所选文件夹 */
+/** 根目录显示名：书库令牌显示「书库」，其余取路径末段 */
+function rootDisplayName(): string {
+  return root === LIBRARY_TOKEN ? "书库" : pathToName(root);
+}
+
+/** 弹出目录选择框并打开所选文件夹。移动端没有目录选择（iOS 硬性不支持，
+ *  ADR 0002）：改为把根重置回书库 */
 export async function pickFolder(): Promise<void> {
+  if (isMobile()) {
+    await openFolderPanel();
+    await setRoot(await api.getLibraryDir());
+    app.toast("已回到书库根目录");
+    return;
+  }
   let dir: string | null;
   try {
     dir = await api.pickDirectory();
   } catch {
-    // iOS 硬性不支持目录选择（FolderPickerNotImplemented，docs/spec/iOS移植方案.md §2）；
-    // 书库目录路线在票 14 落地，此处至少给出反馈而非静默
-    app.toast("iOS 暂不支持选择目录");
+    app.toast("目录选择不可用");
     return;
   }
   if (!dir) return;
@@ -204,7 +222,7 @@ function fmtDate(ms: number): string {
 }
 
 async function renderAll(): Promise<void> {
-  $("folder-path").textContent = root ? pathToName(root) : "未选择文件夹";
+  $("folder-path").textContent = root ? rootDisplayName() : "未选择文件夹";
   $("folder-path").title = root;
   await renderTree();
   await renderList();
@@ -219,7 +237,7 @@ async function renderTree(): Promise<void> {
     box.innerHTML = '<div class="kw-empty">点击上方「📂 选择文件夹」浏览本地书籍目录</div>';
     return;
   }
-  box.appendChild(await buildNode(root, pathToName(root), 0, expanded.has(root)));
+  box.appendChild(await buildNode(root, rootDisplayName(), 0, expanded.has(root)));
   box.scrollTop = keepScroll;
 }
 
@@ -572,6 +590,8 @@ export function initFolderPanel(): void {
   initPanelResize(panelEl(), "left");
   $("lptab-local").addEventListener("click", () => void switchSideTab("local"));
   $("lptab-smb").addEventListener("click", () => void switchSideTab("smb"));
+  // 移动端按钮语义不同：没有目录选择，按钮=回到书库根
+  if (isMobile()) $("folder-pick").textContent = "📚 书库";
   $("folder-pick").addEventListener("click", () => void pickFolder());
   $("folder-refresh").addEventListener("click", () => void refresh());
   $("folder-recursive").addEventListener("change", () => {

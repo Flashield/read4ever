@@ -47,6 +47,18 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
             // 的 @try 拦不住它，异常展开直接 abort。回主线程后 respond 与 stop
             // 串行化：stop 在前则 wry 校验跳过 did*，stop 在后则任务仍有效。
             let app = ctx.app_handle().clone();
+            // 票 13 评审遗留收口（票 14）：移动端 Documents 解析失败 = 书库不可用，
+            // 显式报错而非静默按恒等映射退化（存储相对路径会被当字面路径 404 得
+            // 不明不白）；桌面 None 是恒等映射的正常形态，不受影响
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            if pathmap::mobile_base(&app).is_none() {
+                let response = err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    pathmap::ERR_LIBRARY_UNAVAILABLE,
+                );
+                let _ = app.run_on_main_thread(move || responder.respond(response));
+                return;
+            }
             let base = pathmap::mobile_base(&app);
             std::thread::spawn(move || {
                 let response = serve_base(base.as_deref(), request);

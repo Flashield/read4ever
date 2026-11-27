@@ -59,6 +59,10 @@ pub fn stored_in<R: tauri::Runtime>(app: &AppHandle<R>, abs: &str) -> String {
     stored_from(mobile_base(app).as_deref(), abs)
 }
 
+/// 移动端 Documents 解析失败的统一报错：导入命令与 stream 协议同因共用
+/// （桌面不触发——桌面 base=None 是恒等映射的正常形态）
+pub const ERR_LIBRARY_UNAVAILABLE: &str = "书库目录不可用（Documents 解析失败）";
+
 /// smb:// 等远程 scheme 不是文件系统路径，不参与书库映射
 fn is_remote_scheme(s: &str) -> bool {
     s.contains("://")

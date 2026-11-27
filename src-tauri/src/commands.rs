@@ -289,6 +289,48 @@ pub fn get_platform(app: AppHandle) -> PlatformInfo {
     }
 }
 
+/// 导入文件到书库（票 14，D2 通道一）：picker 拿到的 Caches 副本拷入库根下
+/// dest 子目录（缺省 Inbox/），返回存储化路径令牌。仅移动端有书库概念
+/// （桌面恒等映射无书库，前端 isMobile 门控调用）
+#[tauri::command]
+pub async fn import_files(
+    app: AppHandle,
+    paths: Vec<String>,
+    dest: Option<String>,
+) -> Result<Vec<String>, String> {
+    let base = match pathmap::mobile_base(&app) {
+        Some(b) => b,
+        None => {
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            return Err(pathmap::ERR_LIBRARY_UNAVAILABLE.into());
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            return Err("仅移动端支持导入书库".into());
+        }
+    };
+    let srcs: Vec<PathBuf> = paths
+        .iter()
+        .map(|p| PathBuf::from(pathmap::abs_in(&app, p)))
+        .collect();
+    let src_refs: Vec<&Path> = srcs.iter().map(|p| p.as_path()).collect();
+    let imported = import_into_library(&base, &src_refs, dest.as_deref())?;
+    Ok(imported
+        .iter()
+        .map(|p| pathmap::stored_in(&app, &p.to_string_lossy()))
+        .collect())
+}
+
+/// 书库根查询（票 14）：移动端返回书库根存储令牌 "."（abs_in 还原即根目录，
+/// pathmap 单测锁定；"." 非空不触发 folder 侧栏「未选择」分支）；桌面无书库
+/// 概念返回空串（前端 isMobile 门控调用）
+#[tauri::command]
+pub fn get_library_dir(app: AppHandle) -> String {
+    if pathmap::mobile_base(&app).is_some() {
+        ".".into()
+    } else {
+        String::new()
+    }
+}
+
 /// 前端启动恢复完成后取走排队中的系统打开请求（之后到达的直接经 rb-open-paths 事件推送）
 #[tauri::command]
 pub fn take_pending_opens(app: AppHandle) -> Vec<String> {
@@ -511,12 +553,15 @@ pub fn list_plugins(app: AppHandle) -> Result<Vec<plugin_pkg::PluginPkgInfo>, St
     plugin_pkg::list_plugins(&app)
 }
 
-/// 从 .rbplugin（zip）安装插件（覆盖旧版），返回包信息
+/// 从 .rbplugin（zip）安装插件（覆盖旧版），返回包信息。
+/// zip 路径过 pathmap 还原（票 13 遗留归票 14：移动端先导入书库再装，
+/// 传进来的是书库存储令牌）
 #[tauri::command]
 pub async fn install_plugin(
     app: AppHandle,
     zip_path: String,
 ) -> Result<plugin_pkg::PluginPkgInfo, String> {
+    let zip_path = pathmap::abs_in(&app, &zip_path);
     plugin_pkg::install_plugin(&app, &zip_path).await
 }
 
@@ -608,6 +653,160 @@ pub async fn smb_cached_status(
 #[tauri::command]
 pub async fn smb_clear_cache(app: AppHandle) -> Result<u64, String> {
     smb::clear_cache(&smb_cache_dir(&app)?)
+}
+
+/// 导入核心（票 14，D2 通道一）：把源文件/目录拷入库根下 dest 子目录
+/// （缺省 Inbox/），重名沿用 unique_child 冲突编号，返回落点列表。
+/// 纯文件系统操作（不触 tauri），宿主可测；调用方 import_files 命令负责
+/// 书库基解析（mobile_base）与出参存储化。
+fn import_into_library(
+    lib_root: &Path,
+    srcs: &[&Path],
+    dest: Option<&str>,
+) -> Result<Vec<PathBuf>, String> {
+    let dest = dest.unwrap_or("Inbox");
+    // dest 是库根下的相对子目录：拒绝空段/穿越段/绝对路径，防写出书库外
+    let rel = Path::new(dest);
+    if dest.is_empty() || rel.is_absolute() {
+        return Err(format!("导入目标子目录不合法: {}", dest));
+    }
+    for comp in rel.components() {
+        match comp {
+            std::path::Component::Normal(seg) => {
+                let seg = seg.to_string_lossy();
+                if has_invalid_name_char(&seg) {
+                    return Err(format!("导入目标子目录名不合法: {}", seg));
+                }
+            }
+            _ => return Err(format!("导入目标子目录不合法（仅允许普通目录名）: {}", dest)),
+        }
+    }
+    let dest_dir = lib_root.join(rel);
+    fs::create_dir_all(&dest_dir).map_err(|e| format!("创建导入目录失败: {}", e))?;
+    let mut out = Vec::with_capacity(srcs.len());
+    for src in srcs {
+        let name = src
+            .file_name()
+            .ok_or_else(|| format!("源路径缺少文件名: {}", src.display()))?
+            .to_string_lossy()
+            .to_string();
+        let target = unique_child(&dest_dir, &name);
+        if src.is_dir() {
+            copy_dir_all(src, &target).map_err(|e| format!("导入目录失败: {}", e))?;
+        } else {
+            fs::copy(src, &target).map_err(|e| format!("导入失败: {}", e))?;
+        }
+        out.push(target);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    /// 每个用例独立的临时目录，收尾整体删除
+    fn temp_case_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "read4ever_import_test_{}_{}",
+            tag,
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// 基本导入：dest 缺省落 Inbox/，文件名保留，内容一致
+    #[test]
+    fn import_file_lands_in_inbox_with_content() {
+        let case = temp_case_dir("basic");
+        let lib = case.join("Read4Ever");
+        let src = case.join("西游记.txt");
+        fs::write(&src, "第一回").unwrap();
+
+        let imported = import_into_library(&lib, &[src.as_path()], None).unwrap();
+
+        assert_eq!(imported, vec![lib.join("Inbox").join("西游记.txt")]);
+        assert_eq!(fs::read_to_string(&imported[0]).unwrap(), "第一回");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// 重名沿用 unique_child 冲突编号：已有同名时落 name(1).ext，原文件不动
+    #[test]
+    fn import_conflict_gets_numbered_name() {
+        let case = temp_case_dir("conflict");
+        let lib = case.join("Read4Ever");
+        fs::create_dir_all(lib.join("Inbox")).unwrap();
+        fs::write(lib.join("Inbox").join("书.txt"), "旧").unwrap();
+        let src = case.join("书.txt");
+        fs::write(&src, "新").unwrap();
+
+        let imported = import_into_library(&lib, &[src.as_path()], None).unwrap();
+
+        assert_eq!(imported, vec![lib.join("Inbox").join("书(1).txt")]);
+        assert_eq!(fs::read_to_string(lib.join("Inbox").join("书.txt")).unwrap(), "旧");
+        assert_eq!(fs::read_to_string(&imported[0]).unwrap(), "新");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// 显式 dest 子目录（不存在则创建）；多选一次导入各自落位
+    #[test]
+    fn import_multi_into_explicit_dest_subdir() {
+        let case = temp_case_dir("dest");
+        let lib = case.join("Read4Ever");
+        let a = case.join("a.txt");
+        let b = case.join("b.epub");
+        fs::write(&a, "A").unwrap();
+        fs::write(&b, "B").unwrap();
+
+        let imported = import_into_library(&lib, &[a.as_path(), b.as_path()], Some("网文/修仙")).unwrap();
+
+        assert_eq!(imported, vec![
+            lib.join("网文").join("修仙").join("a.txt"),
+            lib.join("网文").join("修仙").join("b.epub"),
+        ]);
+        assert_eq!(fs::read_to_string(&imported[1]).unwrap(), "B");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// 目录源整体随迁（子树递归拷贝，源不动）
+    #[test]
+    fn import_directory_copies_subtree() {
+        let case = temp_case_dir("dir");
+        let lib = case.join("Read4Ever");
+        let src = case.join("相册");
+        fs::create_dir_all(src.join("子")).unwrap();
+        fs::write(src.join("子").join("图.png"), "图").unwrap();
+
+        let imported = import_into_library(&lib, &[src.as_path()], None).unwrap();
+
+        let dest = lib.join("Inbox").join("相册");
+        assert_eq!(imported, vec![dest.clone()]);
+        assert!(src.is_dir(), "源目录导入是拷贝不移动");
+        assert_eq!(fs::read_to_string(dest.join("子").join("图.png")).unwrap(), "图");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// dest 穿越与非法名拒绝：不写出书库外，不部分导入
+    #[test]
+    fn import_rejects_traversal_and_invalid_dest() {
+        let case = temp_case_dir("reject");
+        let lib = case.join("Read4Ever");
+        let src = case.join("书.txt");
+        fs::write(&src, "内容").unwrap();
+
+        for bad in ["..", "../外面", "a/../b", "", "/abs", "带:冒号"] {
+            let err = import_into_library(&lib, &[src.as_path()], Some(bad))
+                .expect_err(&format!("dest {:?} 应被拒绝", bad));
+            assert!(err.contains("不合法"), "dest {:?} 报错应说清原因: {}", bad, err);
+        }
+        assert!(!case.join("外面").exists(), "穿越目标不得落盘");
+        assert!(!lib.join("Inbox").exists(), "被拒绝的导入不得创建目录");
+        fs::remove_dir_all(&case).unwrap();
+    }
 }
 
 #[cfg(test)]

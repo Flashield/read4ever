@@ -118,6 +118,8 @@ pub fn run() {
             wake::set_keep_awake,
             commands::take_pending_opens,
             commands::get_platform,
+            commands::import_files,
+            commands::get_library_dir,
         ])
         .on_window_event(|window, event| {
             // 关闭窗口时隐藏到托盘而非退出（桌面三平台；iOS 无托盘概念，允许直接关）

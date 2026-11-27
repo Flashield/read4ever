@@ -37,6 +37,20 @@ export const api = {
   setKeepAwake: (on: boolean) => invoke<void>("set_keep_awake", { on }),
   getPlatform: () => invoke<PlatformInfo>("get_platform"),
 
+  /* 书库导入（移动端，票 14）：picker 副本拷入书库，返回存储路径令牌。
+     路径是不透明令牌：令牌只能原样传回后端，TS 不得拼路径 */
+  importFiles: (paths: string[], dest?: string) =>
+    invoke<string[]>("import_files", { paths, dest: dest ?? null }),
+  /** 单文件导入（移动端打开/装插件的共用缝）：返回首个落点令牌 */
+  importToLibrary: async (path: string, dest?: string): Promise<string> => {
+    const imported = await invoke<string[]>("import_files", {
+      paths: [path],
+      dest: dest ?? null,
+    });
+    return imported[0];
+  },
+  getLibraryDir: () => invoke<string>("get_library_dir"),
+
   /* 文件夹侧栏 */
   listDir: (path: string, natural: boolean) =>
     invoke<FileEntry[]>("list_dir", { path, natural }),
