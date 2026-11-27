@@ -338,7 +338,7 @@ stage "模拟器设备（优先 iPhone 15 Pro 刘凹屏）"
 DEVICE_NAME=""
 if xcrun simctl list devices 2>/dev/null | grep -q "(Booted)"; then
   DEVICE_NAME=$(xcrun simctl list devices | grep -E '\(Booted\)' | head -1 | sed 's/^[[:space:]]*//; s/ (.*//')
-  say "已有已启动设备：$DEVICE_NAME，直接复用"
+  say "已有已启动设备：${DEVICE_NAME}，直接复用"
 elif xcrun simctl list devices available | grep -qi "iPhone"; then
   say "可用 iPhone 设备："
   xcrun simctl list devices available | grep -i "iPhone" | sed 's/^/    /'
