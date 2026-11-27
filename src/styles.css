@@ -35,13 +35,17 @@ body {
 }
 
 /* ========== 菜单栏 ========== */
+/* 刘凹屏安全区（iOS 移植票 12）：viewport-fit=cover 下吃掉顶部 inset；
+   桌面/无刘海环境 env() 恒为 0，高度还原原值零变化 */
 #menu-bar {
-  height: var(--menu-bar-h);
+  height: calc(var(--menu-bar-h) + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
   display: flex;
   align-items: center;
   background: var(--ui-bg);
   border-bottom: 1px solid var(--ui-border);
   padding: 0 4px;
+  padding-top: env(safe-area-inset-top);
   flex-shrink: 0;
 }
 
@@ -372,12 +376,14 @@ body {
 }
 
 /* ========== 状态栏 ========== */
+/* 底部安全区：iPhone home indicator 不遮挡状态栏（桌面 env()=0 零变化） */
 #status-bar {
-  height: var(--status-bar-h);
+  height: calc(var(--status-bar-h) + env(safe-area-inset-bottom));
+  padding: 0 12px;
+  padding-bottom: env(safe-area-inset-bottom);
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 0 12px;
   background: var(--ui-bg);
   border-top: 1px solid var(--ui-border);
   font-size: 12px;

@@ -10,7 +10,10 @@
     "tauri": "tauri",
     "build:plugins": "node scripts/build-plugins.mjs",
     "gen:simptrad": "node scripts/gen-simp-trad.mjs",
-    "check:terms": "node scripts/check-terms.mjs"
+    "check:terms": "node scripts/check-terms.mjs",
+    "ios:dev": "tauri ios dev",
+    "ios:build": "tauri ios build",
+    "ios:open": "open src-tauri/gen/apple/Read4Ever.xcodeproj"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
