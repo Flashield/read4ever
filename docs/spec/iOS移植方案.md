@@ -89,6 +89,8 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 **验收记录（2026-11-27 晚，iOS 26.3.1 模拟器，全绿项）**：导入→杀进程→重启恢复 ✅——恢复走 tab 存档、**书库相对令牌**、激活下标正确（pathmap 设计实证）；`.rbplugin` 端到端安装 ✅——pick→导入 `Read4Ever/Inbox/`（22225 字节与源包一致）→解包 `plugins/markdown-viewer/`（main.js+manifest.json）→blob 加载→接管 `.md` 打开全通。「Files.app 用 Read4Ever 打开→凭授权凭据恢复」待 4b 建设（本就属 4b）。附带记录（非 blocker）：插件文件不入 `history[]`（upsertHistory 仅文本装载路径，桌面/移动同行为，双轨制=历史面板记文本史、启动恢复走 tab 存档 f8729dc；插件是否入历史待产品裁决）；markdown-viewer 不持久化滚动进度（PDF/EPUB 经 pluginSettings 自存，markdown 未做）；「上/下一个文件」遍历导入副本未专项回归。
 
+**4b 验收记录（2026-11-27 票 15 落地）**：`inplace.rs` 纯函数核 6 单测宿主全绿（原地判定/Opened 三分类/凭据表落盘往返/覆盖与清除/损坏兜底/失效文案锁定「从历史清除」且不出现内部术语）；iOS 门禁 `cargo check --target aarch64-ios-sim` 0 警告 0 错误（objc2-foundation 0.3 同源引入）；浏览器 mock 13 项验收全绿（`scripts/verify/verify_inplace.py`：移动端原地区显隐/拖入注册/记录跨刷新/行点击/清除记录/桌面隐藏）+ 既有回归全绿（tab_menu 15、drag_sysopen 13）；`openExternalPaths` 补面板即时刷新。已落地项：Opened 分流（书库内直通存储化/投递副本导入/沙盒外落凭据 bookmark：WithSecurityScope 创建+解析+start/stop accessing 配对守卫，凭据缺失/解析失效统一显式报错）、7 个吃路径命令 + stream 协议接线守卫（守卫跨 await：NSURL 已标记 Send+Sync）、`list_inplace_files`/`forget_inplace_file` 命令、folder 移动端「📍 原地文件」区、Info.plist UTI 补声明（.md + .rbplugin 自定义 UTI，§2 矩阵遗留归此收口）。待模拟器/真机复核（需人工操作文件 App）：「Files.app 打开→杀进程→凭凭据恢复」端到端、凭据失效路径报错文案实测、.md/.rbplugin 拖入投递矩阵回归、bookmarks.dat 跨启动解析实测。
+
 ### Phase 3 — 移动阅读 UX 适配（大头在 CSS）
 
 1. `src/styles.css` 移动媒体查询块：隐藏 `#menu-bar`；工具栏精简；右面板/文件夹侧栏改全屏 overlay；输入框 ≥16px（防 iOS 聚焦缩放）；`overscroll-behavior: contain`

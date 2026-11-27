@@ -1,5 +1,6 @@
 mod commands;
 pub mod encoding; // pub：src-tauri/tests 集成测试访问
+mod inplace;
 mod natural;
 pub mod pathmap; // pub：src-tauri/tests 集成测试访问
 mod plugin_pkg;
@@ -120,6 +121,8 @@ pub fn run() {
             commands::get_platform,
             commands::import_files,
             commands::get_library_dir,
+            commands::list_inplace_files,
+            commands::forget_inplace_file,
         ])
         .on_window_event(|window, event| {
             // 关闭窗口时隐藏到托盘而非退出（桌面三平台；iOS 无托盘概念，允许直接关）

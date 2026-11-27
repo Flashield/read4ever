@@ -12,6 +12,7 @@
 | `verify_windowfit.mjs` | 播放窗口缩放引擎（src/windowfit.ts）：档位窗口调用序列、借用还原与视频间交接、手动改窗口的接管判定、进出无边框重算、全屏挂起/续上、最大化恢复、超屏钳制、跨缩放比重算 | `node scripts/verify/verify_windowfit.mjs`（esbuild 打包引擎 + 假窗口假 DOM 在 node 内跑，不起 dev 服务器） |
 | `verify_video_winsize.py` | 视频插件「播放窗口缩放」接线：顶栏下拉与插件菜单、元数据未就绪提示、档位随视图保留、重新打开回适应窗口、全屏下禁用、档位下画面随舞台放大 | 同前两个浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_video_winsize.py` |
 | `verify_view_open_persist.py` | 视图打开即落账：插件视图（视频）打开后启动恢复存档即时含该 tab 且激活下标指向它；「关闭重开」用存档搬运两段式模拟（会话1 读 load_store，会话2 喂 save_store + 重放 boot 恢复段） | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_view_open_persist.py` |
+| `verify_inplace.py` | 原地文件（票 15）：移动端文件夹栏「📍 原地文件」区显隐（桌面隐藏）、拖入注册记录、记录跨刷新仍在（独立 localStorage 键=bookmarks.dat 对应物）、行点击打开、清除记录；UA 判移动端 | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_inplace.py`（本机无 playwright 时 `uv run --with playwright python3 -I …`） |
 
 ## 已知坑（脚本已绕开，改脚本前先读）
 
@@ -21,5 +22,7 @@
 - **先重启 dev 服务器再跑**：vite 服务器经历过文件编辑后，页面里 `import("/src/app.ts")` 会拿到未 boot 的第二实例（`state.store` 为 null）——失效模块带 `?t=` 与裸 URL 分叉，与页面是否新加载无关。重启后裸 import 与 boot 同实例。
 - **本 Chromium 合成拖拽缺陷**：`DataTransfer` 连次 `items.add(File)` 会合并成一个逗号拼接名的文件，且 `files` 属性不可用 `defineProperty` 遮蔽。多文件批量用 `DROP_DIRECT` 直调 `app.openExternalPaths`（映射同 mock 适配器），单文件派发真实 DragEvent 锻炼适配器。
 - **直调的 promise 别返回给 `page.evaluate`**：zip 选择弹层要等脚本点击，evaluate 等它就死锁。
+- **面板行操作按钮 ⋯ 悬停才可见**（`.ft-more` visibility:hidden，触屏走长按 contextmenu）：脚本验菜单直接 DOM `.click()` 触发监听器即可，playwright 普通点击会卡在可见性检查。
+- **mock 存档是纯内存**：浏览器刷新后标签/历史不还原（真实后端的跨启动持久由 e2e/模拟器脚本与人工验收承担）；mock 原地记录走独立 localStorage 键，可跨刷新。
 - **e2e bash 脚手架**：辅助函数定义在内层 `bash -c` 里（`export -f` 带 here-doc 会被导入损坏；`tabs` 撞系统 `/usr/bin/tabs`）；`bash -c` 的位置参数在函数体内取不到，先进普通变量；存档是缩进 JSON，判定按 JSON 解析不要 grep 紧凑格式；二进制路径写绝对路径（cwd 会漂）。
 - **页面加载后 boot 约需 1 秒**才挂好监听。

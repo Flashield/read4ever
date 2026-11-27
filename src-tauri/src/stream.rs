@@ -60,8 +60,9 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
                 return;
             }
             let base = pathmap::mobile_base(&app);
+            let scope_app = app.clone();
             std::thread::spawn(move || {
-                let response = serve_base(base.as_deref(), request);
+                let response = serve_scoped(base.as_deref(), Some(&scope_app), request);
                 // 应用退出中派发失败：丢弃响应即可（任务随后随窗口一起取消）
                 let _ = app.run_on_main_thread(move || {
                     responder.respond(response);
@@ -73,7 +74,19 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
 
 /* ========== 请求处理 ========== */
 
+/// 无 AppHandle 入口（仅测试用：生产路径一律走 serve_scoped，不做原地凭据还原）
+#[cfg(test)]
 pub fn serve_base(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    serve_scoped::<tauri::Wry>(base, None, request)
+}
+
+/// 带 AppHandle 入口：原地文件读前凭 bookmarks.dat 还原访问权（票 15），
+/// 守卫跨读盘持有、响应构造完释放（读盘在本线程内同步完成）
+fn serve_scoped<R: tauri::Runtime>(
+    base: Option<&Path>,
+    app: Option<&tauri::AppHandle<R>>,
+    request: Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
     // JS fetch() 消费方（PDF 插件 Range 流式）需要 CORS：自定义 scheme 与应用源跨域，
     // 且带自定义 Range 头会先发 OPTIONS 预检——响应缺 Access-Control-Allow-Origin 时
     // fetch 直接抛错（<video src> 不检查 CORS，不受这些头影响）
@@ -87,7 +100,7 @@ pub fn serve_base(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Ve
             .body(Vec::new())
             .unwrap();
     }
-    let mut response = serve_inner(base, request);
+    let mut response = serve_inner(base, app, request);
     let headers = response.headers_mut();
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -100,7 +113,22 @@ pub fn serve_base(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Ve
     response
 }
 
-fn serve_inner(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// 原地作用域：有 AppHandle 时凭据还原（失效显式报错），无则空守卫
+fn scope_guard<R: tauri::Runtime>(
+    app: Option<&tauri::AppHandle<R>>,
+    abs: &str,
+) -> Result<crate::inplace::ScopeGuard, String> {
+    match app {
+        Some(a) => crate::inplace::acquire_in(a, abs),
+        None => Ok(crate::inplace::ScopeGuard::none()),
+    }
+}
+
+fn serve_inner<R: tauri::Runtime>(
+    base: Option<&Path>,
+    app: Option<&tauri::AppHandle<R>>,
+    request: Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
     let raw = request.uri().path();
     let decoded = percent_decode_str(raw.strip_prefix('/').unwrap_or(raw))
         .decode_utf8_lossy()
@@ -123,11 +151,22 @@ fn serve_inner(base: Option<&Path>, request: Request<Vec<u8>>) -> Response<Vec<u
         return serve_smb(target, range.as_deref());
     }
 
-    // URL 里编码的是前端持有的存储路径：还原后再读盘（zip 复合串只映射 zip 部分）
+    // URL 里编码的是前端持有的存储路径：还原后再读盘（zip 复合串只映射 zip 部分）。
+    // 原地文件读前凭据还原，守卫跨读盘持有（票 15）；凭据失效显式报 404 带文案
     if let Some((zip, entry)) = split_zip_target(target) {
-        return serve_zip(&pathmap::abs_from(base, zip), entry, range.as_deref());
+        let abs = pathmap::abs_from(base, zip);
+        let _scope = match scope_guard(app, &abs) {
+            Ok(g) => g,
+            Err(e) => return err_response(StatusCode::NOT_FOUND, e),
+        };
+        return serve_zip(&abs, entry, range.as_deref());
     }
-    serve_file(&pathmap::abs_from(base, target), range.as_deref())
+    let abs = pathmap::abs_from(base, target);
+    let _scope = match scope_guard(app, &abs) {
+        Ok(g) => g,
+        Err(e) => return err_response(StatusCode::NOT_FOUND, e),
+    };
+    serve_file(&abs, range.as_deref())
 }
 
 /// zip 复合路径拆分（从右往左找「::」，左侧需以 .zip 结尾——与前端组合路径语义一致）

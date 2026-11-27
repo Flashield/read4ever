@@ -15,6 +15,7 @@ dependencies = [
  "glob",
  "keepawake",
  "objc2",
+ "objc2-foundation",
  "objc2-ui-kit",
  "percent-encoding",
  "serde",

@@ -725,6 +725,30 @@ window.__RB_MOCK_SETFILE__ = (name: string, dataUrl: string): boolean => {
   return true;
 };
 
+/* 原地记录（票 15）的浏览器对应物：独立 localStorage 键——与真实后端
+   bookmarks.dat 同理独立落盘、不经存档 store（read4ever.json 零新增字段）。
+   网页拖入 = 「系统转交文件」的演示对应物（真实 iOS 走 Opened 事件落凭据）：
+   拖入即注册，刷新页面后列表仍在——「原地打开→杀进程→恢复」的演示缝 */
+const MOCK_INPLACE_KEY = "rb-mock-inplace";
+
+function mockInplacePaths(): string[] {
+  try {
+    const raw = localStorage.getItem(MOCK_INPLACE_KEY);
+    const arr: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMockInplace(paths: string[]): void {
+  localStorage.setItem(MOCK_INPLACE_KEY, JSON.stringify(paths));
+}
+
+function registerMockInplace(paths: string[]): void {
+  saveMockInplace([...new Set([...mockInplacePaths(), ...paths])]);
+}
+
 /* 浏览器演示：用网页原生拖拽事件模拟系统拖拽（真实环境走 Tauri 拖拽事件，见 app.initDragDrop）。
    拖入的文件按文件名映射到演示目录路径，交给与真实环境同一段的 openExternalPaths：
    可打开的类型打开演示内容，其余按「无法打开的项」跳过并提示；
@@ -749,9 +773,11 @@ window.__RB_MOCK_SETFILE__ = (name: string, dataUrl: string): boolean => {
     e.preventDefault();
     depth = 0;
     const files = Array.from(e.dataTransfer?.files ?? []);
+    const paths = files.map((f) => `${MOCK_FOLDER}\\${f.name}`);
+    registerMockInplace(paths);
     void import("./app").then((m) => {
       m.setDropHint(false);
-      return m.openExternalPaths(files.map((f) => `${MOCK_FOLDER}\\${f.name}`));
+      return m.openExternalPaths(paths);
     });
   });
 }
@@ -1013,6 +1039,24 @@ window.__TAURI_INTERNALS__ = {
         // abs_in(".") 即根；mock 的 list_dir(".") 走虚拟根，folder 侧栏 LIBRARY_TOKEN
         // 显示特判分支由此可演示）
         return Promise.resolve(".");
+      case "list_inplace_files": {
+        // 原地记录（票 15）：bookmarks.dat 的浏览器对应物是独立 localStorage 键
+        //（不经存档 store——与真实后端 read4ever.json 零新增字段同理）。
+        // 拖入注册见文件末尾 drop 处理
+        const rows = mockInplacePaths().map((p) => {
+          const name = p.split(/[\\/]/).filter(Boolean).pop() || p;
+          return { name, path: p, isDir: false, size: 0, mtime: 0 };
+        });
+        return Promise.resolve(rows);
+      }
+      case "forget_inplace_file": {
+        const p = String(args.path);
+        const paths = mockInplacePaths();
+        const next = paths.filter((x) => x !== p);
+        if (next.length === paths.length) return Promise.resolve(false);
+        saveMockInplace(next);
+        return Promise.resolve(true);
+      }
       case "list_plugins":
         return devPluginsReady.then(() => [
           JSON.parse(JSON.stringify(DEMO_PLUGIN_PKG)),

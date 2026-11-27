@@ -466,6 +466,8 @@ export async function openExternalPaths(paths: string[]): Promise<void> {
     notes.push(`已跳过 ${skipped.length} 个无法打开的项：${names}${skipped.length > 3 ? " 等" : ""}`);
   }
   if (notes.length) toast(notes.join("；"));
+  // 原地记录可能新增（票 15）：文件夹栏开着时原地文件列表即时补上（与移动端导入同刷新惯例）
+  void import("./folder").then((f) => f.refreshPanel());
 }
 
 async function openZipEntry(

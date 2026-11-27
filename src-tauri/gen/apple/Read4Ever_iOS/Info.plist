@@ -20,11 +20,33 @@
 				<string>public.plain-text</string>
 				<string>public.zip-archive</string>
 				<string>org.idpf.epub-container</string>
+				<string>net.daringfireball.markdown</string>
+				<string>com.read4ever.plugin-package</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.read4ever.plugin-package</string>
+			<key>UTTypeDescription</key>
+			<string>Read4Ever 插件包</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rbplugin</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>

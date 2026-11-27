@@ -51,6 +51,11 @@ export const api = {
   },
   getLibraryDir: () => invoke<string>("get_library_dir"),
 
+  /* 原地文件（票 15，ADR 0002）：Files.app「用 Read4Ever 打开」的原地记录。
+     路径是不透明令牌（绝对路径），原样保存原样传回 */
+  listInplaceFiles: () => invoke<FileEntry[]>("list_inplace_files"),
+  forgetInplaceFile: (path: string) => invoke<boolean>("forget_inplace_file", { path }),
+
   /* 文件夹侧栏 */
   listDir: (path: string, natural: boolean) =>
     invoke<FileEntry[]>("list_dir", { path, natural }),

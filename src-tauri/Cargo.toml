@@ -58,6 +58,16 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
 objc2-ui-kit = { version = "0.3", features = ["UIApplication"] }
+# 原地授权凭据（票 15，ADR 0002）：NSURL security-scoped bookmark 的创建/
+# 解析与 start/stop accessing。版本与 objc2-ui-kit 所需 objc2-foundation 同源
+objc2-foundation = { version = "0.3", features = [
+    "NSURL",
+    "NSData",
+    "NSError",
+    "NSString",
+    "NSArray",
+    "NSPathUtilities",
+] }
 
 [dev-dependencies]
 zip = { version = "2", default-features = false, features = ["deflate"] }

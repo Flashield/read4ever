@@ -108,6 +108,11 @@
           <button id="folder-pick">📂 选择文件夹</button>
           <span id="folder-path" title="">未选择文件夹</span>
         </div>
+        <!-- 原地文件（票 15，仅移动端显示）：Files.app「用 Read4Ever 打开」的文件，与书库并列 -->
+        <div id="folder-inplace" class="folder-inplace">
+          <div class="folder-inplace-head">📍 原地文件<span id="folder-inplace-count"></span></div>
+          <div id="folder-inplace-list" class="folder-list"></div>
+        </div>
         <div id="folder-tree" class="folder-tree"></div>
         <div class="folder-listbar">
           <label class="folder-recursive" title="同时列出所有子目录中的文件">

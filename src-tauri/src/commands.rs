@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use tauri::Emitter;
 
 use crate::encoding::encode_text;
+use crate::inplace;
 use crate::pathmap;
 use crate::plugin_pkg;
 use crate::reorder::{looks_like_hard_lines, reorder_text};
@@ -46,6 +47,8 @@ pub async fn open_text_file(
     }
     // 入参还原/出参存储化（pathmap：桌面恒等映射，路径逐字节不变）
     let path = pathmap::abs_in(&app, &path);
+    // 原地文件凭据还原 + 访问守卫（票 15）：非原地路径空守卫零成本
+    let _scope = inplace::acquire_in(&app, &path)?;
     if is_zip_file(&path) {
         return Err("这是一个 zip 文件，请使用 open_zip_file".into());
     }
@@ -74,6 +77,7 @@ pub async fn open_zip_file(app: AppHandle, path: String, natural: bool) -> Resul
         return smb::list_zip(&path, &smb_cache_dir(&app)?, natural).await;
     }
     let path = pathmap::abs_in(&app, &path);
+    let _scope = inplace::acquire_in(&app, &path)?;
     crate::zipfile::list_zip_files(&path, natural).await
 }
 
@@ -85,6 +89,7 @@ pub async fn read_file_bytes(app: AppHandle, path: String) -> Result<Response, S
         return Ok(Response::new(bytes));
     }
     let path = pathmap::abs_in(&app, &path);
+    let _scope = inplace::acquire_in(&app, &path)?;
     let bytes = fs::read(&path).map_err(|e| format!("读取文件失败: {}", e))?;
     Ok(Response::new(bytes))
 }
@@ -101,6 +106,7 @@ pub async fn read_zip_entry_bytes(
         return Ok(Response::new(bytes));
     }
     let path = pathmap::abs_in(&app, &path);
+    let _scope = inplace::acquire_in(&app, &path)?;
     let bytes = crate::zipfile::read_zip_entry_raw(&path, &entry_name).await?;
     Ok(Response::new(bytes))
 }
@@ -125,6 +131,7 @@ pub async fn read_zip_entry(
         (c, e, format!("{}::{}", path, entry_name))
     } else {
         let path = pathmap::abs_in(&app, &path);
+        let _scope = inplace::acquire_in(&app, &path)?;
         let (c, e) = read_zip_entry_inner(&path, &entry_name, encoding.as_deref()).await?;
         // 复合串以存储化 zip 路径构建：历史/书签里的「zip::条目」跨容器路径变化可回放
         let fp = format!("{}::{}", pathmap::stored_in(&app, &path), entry_name);
@@ -145,6 +152,7 @@ pub async fn read_zip_entry(
 #[tauri::command]
 pub fn save_text_file(app: AppHandle, path: String, content: String, encoding: String) -> Result<(), String> {
     let path = pathmap::abs_in(&app, &path);
+    let _scope = inplace::acquire_in(&app, &path)?;
     let bytes = encode_text(&content, &encoding);
     fs::write(&path, &bytes).map_err(|e| format!("保存失败: {}", e))
 }
@@ -153,6 +161,7 @@ pub fn save_text_file(app: AppHandle, path: String, content: String, encoding: S
 #[tauri::command]
 pub fn edit_save(app: AppHandle, path: String, content: String, encoding: String) -> Result<(), String> {
     let path = pathmap::abs_in(&app, &path);
+    let _scope = inplace::acquire_in(&app, &path)?;
     let bytes = encode_text(&content, &encoding);
     fs::write(&path, &bytes).map_err(|e| format!("编辑保存失败: {}", e))
 }
@@ -163,23 +172,34 @@ pub fn reorder(content: String) -> String {
     reorder_text(&content)
 }
 
-/// 按序号找下一个文件（natural=true 自然排序，false 序号逻辑）
+/// 按序号找下一个文件（natural=true 自然排序，false 序号逻辑）。
+/// iOS 原地文件无目录级授权（ADR 0002）：文件凭据不含父目录列举权，
+/// 直接无邻接返回（不报错）
 #[tauri::command]
 pub async fn find_next(app: AppHandle, path: String, natural: bool) -> Result<Option<String>, String> {
     if smb::is_smb_path(&path) {
         return smb::find_sibling(&path, true, natural, &smb_cache_dir(&app)?).await;
     }
     let path = pathmap::abs_in(&app, &path);
+    #[cfg(target_os = "ios")]
+    if inplace::is_inplace_for(&app, &path) {
+        return Ok(None);
+    }
     Ok(find_next_file(&path, natural).map(|p| pathmap::stored_in(&app, &p)))
 }
 
-/// 按序号找上一个文件（natural=true 自然排序，false 序号逻辑）
+/// 按序号找上一个文件（natural=true 自然排序，false 序号逻辑）。iOS 原地
+/// 文件无邻接（同 find_next）
 #[tauri::command]
 pub async fn find_prev(app: AppHandle, path: String, natural: bool) -> Result<Option<String>, String> {
     if smb::is_smb_path(&path) {
         return smb::find_sibling(&path, false, natural, &smb_cache_dir(&app)?).await;
     }
     let path = pathmap::abs_in(&app, &path);
+    #[cfg(target_os = "ios")]
+    if inplace::is_inplace_for(&app, &path) {
+        return Ok(None);
+    }
     Ok(find_prev_file(&path, natural).map(|p| pathmap::stored_in(&app, &p)))
 }
 
@@ -331,6 +351,37 @@ pub fn get_library_dir(app: AppHandle) -> String {
     }
 }
 
+/// 原地文件列表（票 15）：bookmarks.dat 记录逐条还原元数据，移动端文件夹
+/// 栏「原地文件」区数据源；桌面恒空表。逐条凭访问权取元数据（凭据失效
+/// 置 0，点击打开时显式报错指引从历史清除）
+#[tauri::command]
+pub fn list_inplace_files(app: AppHandle) -> Vec<FileEntry> {
+    inplace::table_paths(&app)
+        .into_iter()
+        .map(|path| {
+            let name = Path::new(&path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
+            let (size, mtime) = match inplace::acquire_in(&app, &path) {
+                Ok(_scope) => match fs::metadata(&path) {
+                    Ok(md) => (if md.is_file() { md.len() } else { 0 }, mtime_ms(&md)),
+                    Err(_) => (0, 0),
+                },
+                Err(_) => (0, 0),
+            };
+            FileEntry { name, path, is_dir: false, size, mtime }
+        })
+        .collect()
+}
+
+/// 清除单条原地记录（文件失效后手动清），返回是否确有记录
+#[tauri::command]
+pub fn forget_inplace_file(app: AppHandle, path: String) -> bool {
+    inplace::forget(&app, &path)
+}
+
 /// 前端启动恢复完成后取走排队中的系统打开请求（之后到达的直接经 rb-open-paths 事件推送）
 #[tauri::command]
 pub fn take_pending_opens(app: AppHandle) -> Vec<String> {
@@ -350,6 +401,15 @@ pub struct FileEntry {
     pub is_dir: bool,
     pub size: u64,
     pub mtime: u64, // 毫秒时间戳
+}
+
+/// 元数据 → 毫秒时间戳（list_dir 与 list_inplace_files 共用）
+fn mtime_ms(md: &fs::Metadata) -> u64 {
+    md.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// 列出单层目录：目录优先，跳过隐藏文件。natural=true 名称自然排序，
@@ -372,12 +432,7 @@ pub async fn list_dir(app: AppHandle, path: String, natural: bool) -> Result<Vec
         }
         let Ok(ft) = item.file_type() else { continue };
         let Ok(md) = item.metadata() else { continue };
-        let mtime = md
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
+        let mtime = mtime_ms(&md);
         entries.push(FileEntry {
             name,
             path: pathmap::stored_in(&app, item.path().to_string_lossy().as_ref()),
@@ -658,8 +713,9 @@ pub async fn smb_clear_cache(app: AppHandle) -> Result<u64, String> {
 /// 导入核心（票 14，D2 通道一）：把源文件/目录拷入库根下 dest 子目录
 /// （缺省 Inbox/），重名沿用 unique_child 冲突编号，返回落点列表。
 /// 纯文件系统操作（不触 tauri），宿主可测；调用方 import_files 命令负责
-/// 书库基解析（mobile_base）与出参存储化。
-fn import_into_library(
+/// 书库基解析（mobile_base）与出参存储化。pub(crate)：系统打开事件投递
+/// 副本的导入复用（inplace::import_delivered，票 15）
+pub(crate) fn import_into_library(
     lib_root: &Path,
     srcs: &[&Path],
     dest: Option<&str>,

@@ -587,6 +587,31 @@ body.folder-open #media-dock {
   border-bottom: 1px solid var(--ui-border);
 }
 
+/* 原地文件区（票 15，仅移动端）：Files.app「用 Read4Ever 打开」的文件列表，与书库并列 */
+.folder-inplace {
+  display: none;
+  flex-direction: column;
+  max-height: 32%;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.platform-mobile .folder-inplace {
+  display: flex;
+}
+
+.folder-inplace-head {
+  padding: 4px 8px 2px;
+  font-size: 12px;
+  color: var(--ui-dim, #888);
+  white-space: nowrap;
+}
+
+.folder-inplace .folder-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-bottom: none;
+}
+
 .ft-row {
   display: flex;
   align-items: center;

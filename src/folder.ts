@@ -128,6 +128,18 @@ export async function revealFile(path: string): Promise<void> {
   }
   await switchSideTab("local");
   lastLoadFailed = false;
+  // 原地文件（票 15）：不在目录树里，直接在「原地文件」列表定位高亮
+  if (isMobile()) {
+    const row = document.querySelector<HTMLElement>(
+      `#folder-inplace-list .fl-row[data-path="${CSS.escape(path)}"]`
+    );
+    if (row) {
+      row.scrollIntoView({ block: "center" });
+      row.classList.add("located");
+      window.setTimeout(() => row.classList.remove("located"), 2000);
+      return;
+    }
+  }
   const sep = path.includes("\\") ? "\\" : "/";
   const dirPath = path.slice(0, Math.max(path.lastIndexOf(sep), 0));
   if (!root || !path.startsWith(root)) {
@@ -206,6 +218,98 @@ async function collectFiles(): Promise<ListItem[]> {
   return out;
 }
 
+/* ========== 原地文件（票 15，仅移动端） ========== */
+
+/** 原地文件列表：list_inplace_files 记录（Files.app「用 Read4Ever 打开」），
+ *  与书库并列展示；桌面整区由 CSS 隐藏 */
+async function renderInplace(): Promise<void> {
+  const box = $("folder-inplace-list");
+  box.innerHTML = "";
+  if (!isMobile()) return;
+  let entries: FileEntry[] = [];
+  try {
+    entries = await api.listInplaceFiles();
+  } catch (e) {
+    app.toast(String(e).slice(0, 60));
+    return;
+  }
+  $("folder-inplace-count").textContent = entries.length ? `（${entries.length}）` : "";
+  if (entries.length === 0) {
+    box.innerHTML = '<div class="kw-empty">暂无原地文件——在文件 App 里「用 Read4Ever 打开」的文件列在这里</div>';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const e of entries) {
+    const row = document.createElement("div");
+    row.className = "fl-row";
+    row.setAttribute("data-path", e.path);
+    row.dataset.dir = "0";
+    row.title = e.name;
+    const nm = document.createElement("span");
+    nm.className = "fl-name";
+    nm.textContent = e.name;
+    const meta = document.createElement("span");
+    meta.className = "fl-meta";
+    meta.textContent = e.size ? fmtSize(e.size) : "";
+    const more = document.createElement("button");
+    more.className = "ft-more";
+    more.textContent = "⋯";
+    more.title = "操作菜单";
+    row.append(nm, meta, more);
+    frag.appendChild(row);
+  }
+  box.appendChild(frag);
+}
+
+/** 原地文件行菜单：打开 / 清除记录（失效记录不再提示后仍在列表，手动清） */
+function inplaceMenu(path: string, name: string, x: number, y: number): void {
+  showDropdown(
+    [
+      { label: "打开", action: () => void app.openPath(path) },
+      { sep: true },
+      {
+        label: "清除记录",
+        action: async () => {
+          try {
+            if (await api.forgetInplaceFile(path)) {
+              app.toast(`已清除「${name}」的原地记录`);
+              await renderAll();
+            }
+          } catch (e) {
+            app.showMessage("清除失败", String(e));
+          }
+        },
+      },
+    ],
+    x,
+    y
+  );
+}
+
+function bindInplaceEvents(): void {
+  const box = $("folder-inplace-list");
+  const rowOf = (e: Event): HTMLElement | null =>
+    (e.target as HTMLElement).closest(".fl-row") as HTMLElement | null;
+  box.addEventListener("click", (e) => {
+    const row = rowOf(e);
+    if (!row) return;
+    const path = row.getAttribute("data-path") || "";
+    if ((e.target as HTMLElement).closest(".ft-more")) {
+      const r = row.getBoundingClientRect();
+      inplaceMenu(path, pathToName(path), r.left + 8, r.bottom + 4);
+      return;
+    }
+    void app.openPath(path);
+  });
+  box.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const row = rowOf(e);
+    if (!row) return;
+    const path = row.getAttribute("data-path") || "";
+    inplaceMenu(path, pathToName(path), e.clientX, e.clientY);
+  });
+}
+
 /* ========== 渲染 ========== */
 
 function fmtSize(n: number): string {
@@ -224,6 +328,7 @@ function fmtDate(ms: number): string {
 async function renderAll(): Promise<void> {
   $("folder-path").textContent = root ? rootDisplayName() : "未选择文件夹";
   $("folder-path").title = root;
+  await renderInplace();
   await renderTree();
   await renderList();
 }
@@ -607,5 +712,6 @@ export function initFolderPanel(): void {
   panelEl().querySelector(".panel-close")?.addEventListener("click", closeFolderPanel);
   bindRowEvents($("folder-tree"));
   bindRowEvents($("folder-list"));
+  bindInplaceEvents();
   document.addEventListener("rb-escape", () => closeFolderPanel());
 }

@@ -109,11 +109,9 @@ pub fn submit_args(app: &AppHandle, argv: &[String]) {
     submit(app, paths_from_args(argv.iter().skip(1)));
 }
 
-/// 「打开文件」事件里的文件
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "ios", target_os = "android")),
-    allow(dead_code)
-)]
+/// 「打开文件」事件里的文件（iOS 由 inplace::handle_opened 接管分流，
+/// 不走本函数）
+#[cfg(any(target_os = "macos", target_os = "android"))]
 pub fn submit_urls(app: &AppHandle, urls: &[Url]) {
     submit(app, paths_from_urls(urls));
 }
@@ -122,11 +120,15 @@ pub fn submit_urls(app: &AppHandle, urls: &[Url]) {
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 pub fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
     match event {
-        // 藏在托盘时从 Finder「打开方式」打开文件：先把窗口唤回再打开
+        // 藏在托盘时从 Finder「打开方式」打开文件：先把窗口唤回再打开。
+        // iOS 原地管线在 inplace::handle_opened：分类/导入/落凭据后再提交
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
         tauri::RunEvent::Opened { urls } => {
             #[cfg(target_os = "macos")]
             crate::commands::show_main_from_tray(app);
+            #[cfg(target_os = "ios")]
+            crate::inplace::handle_opened(app, &urls);
+            #[cfg(not(target_os = "ios"))]
             submit_urls(app, &urls);
         }
         #[cfg(target_os = "macos")]
