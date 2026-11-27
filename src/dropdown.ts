@@ -8,6 +8,8 @@ export interface MenuItemDef {
   checked?: () => boolean;
   sep?: boolean;
   disabled?: boolean;
+  /** 桌面专属（托盘/窗口概念）：移动端抽屉过滤隐藏（票 16 D8） */
+  desktopOnly?: boolean;
   customEl?: HTMLElement;
   /** 子菜单（懒构建：展开时求值） */
   children?: () => MenuItemDef[];

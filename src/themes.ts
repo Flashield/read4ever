@@ -9,12 +9,14 @@ export interface Theme {
   lineSpacing: number;
 }
 
-/* 跨平台中文字体栈：Windows 字体名在前，macOS 对应字体兜底 */
-export const FONT_SONG = `"SimSun","Songti SC",serif`;
-const FONT_YAHEI = `"Microsoft YaHei","PingFang SC",sans-serif`;
-const FONT_KAI = `"KaiTi","Kaiti SC","STKaiti",serif`;
-const FONT_FANGSONG = `"FangSong","STFangsong",serif`;
-const FONT_HEI = `"SimHei","Heiti SC",sans-serif`;
+/* 跨平台中文字体栈：Windows 字体名在前，macOS 对应字体兜底。
+   命名字体之后、泛型关键字之前插 -apple-system（票 16）：桌面平台（Win/macOS）
+   早命中命名字体零变化；iOS 缺字（仿宋/黑体无对应）时回落系统 UI 字体而非泛型 */
+export const FONT_SONG = `"SimSun","Songti SC",-apple-system,serif`;
+const FONT_YAHEI = `"Microsoft YaHei","PingFang SC",-apple-system,sans-serif`;
+const FONT_KAI = `"KaiTi","Kaiti SC","STKaiti",-apple-system,serif`;
+const FONT_FANGSONG = `"FangSong","STFangsong",-apple-system,serif`;
+const FONT_HEI = `"SimHei","Heiti SC",-apple-system,sans-serif`;
 
 /* 外观面板字体下拉选项（跨平台） */
 export const FONT_OPTIONS: { label: string; value: string }[] = [

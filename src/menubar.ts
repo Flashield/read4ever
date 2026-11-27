@@ -3,6 +3,7 @@ import * as app from "./app";
 import * as reader from "./reader";
 import * as folder from "./folder";
 import * as registry from "./plugins/registry";
+import { isMobile } from "./platform";
 import { showDropdown, hideDropdown, isOpen, type MenuItemDef } from "./dropdown";
 
 const MENUS: Record<string, () => MenuItemDef[]> = {
@@ -25,8 +26,8 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
     { label: "另存为…", shortcut: "Ctrl+S", action: () => app.saveAs(), disabled: !app.state.filePath },
     { label: "关闭标签页", shortcut: "Ctrl+W", action: () => app.closeFile(), disabled: !app.state.filePath && !registry.isActive() },
     { sep: true },
-    { label: "隐藏到托盘", shortcut: "T", action: () => app.hideToTray() },
-    { label: "退出", shortcut: "Ctrl+Q", action: () => app.exitApp() },
+    { label: "隐藏到托盘", shortcut: "T", action: () => app.hideToTray(), desktopOnly: true },
+    { label: "退出", shortcut: "Ctrl+Q", action: () => app.exitApp(), desktopOnly: true },
   ],
   view: () => [
     { label: "外观方案…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "theme-panel" })) },
@@ -37,11 +38,11 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
     { sep: true },
     { label: "双页模式", shortcut: "Ctrl+D", checked: () => reader.isDual(), action: () => app.toggleDual() },
     { label: "全屏阅读", shortcut: "F11", checked: () => app.isFullscreen(), action: () => app.toggleFullscreen() },
-    { label: "无边框模式", shortcut: "F9", checked: () => app.isBorderless(), action: () => void app.toggleBorderless() },
+    { label: "无边框模式", shortcut: "F9", checked: () => app.isBorderless(), action: () => void app.toggleBorderless(), desktopOnly: true },
     { sep: true },
-    { label: "从不置顶", checked: () => app.getOnTopMode() === "never", action: () => app.setOnTop("never") },
-    { label: "播放时置顶", checked: () => app.getOnTopMode() === "play", action: () => app.setOnTop("play") },
-    { label: "总是置顶", checked: () => app.getOnTopMode() === "always", action: () => app.setOnTop("always") },
+    { label: "从不置顶", checked: () => app.getOnTopMode() === "never", action: () => app.setOnTop("never"), desktopOnly: true },
+    { label: "播放时置顶", checked: () => app.getOnTopMode() === "play", action: () => app.setOnTop("play"), desktopOnly: true },
+    { label: "总是置顶", checked: () => app.getOnTopMode() === "always", action: () => app.setOnTop("always"), desktopOnly: true },
   ],
   read: () => [
     {
@@ -158,6 +159,109 @@ function showAbout(): void {
   );
 }
 
+/* ========== 移动端全屏菜单抽屉（票 16，D8）========== */
+
+/** 抽屉过滤（纯函数）：移动端剔除桌面专属项（隐藏到托盘/退出/无边框/置顶——窗口概念），
+    并塌缩首尾/连续分隔线。桌面端原样返回。 */
+export function filterDrawerItems(items: MenuItemDef[], mobile: boolean): MenuItemDef[] {
+  if (!mobile) return items;
+  const out: MenuItemDef[] = [];
+  for (const item of items) {
+    if (item.desktopOnly) continue;
+    if (item.sep && (out.length === 0 || out[out.length - 1].sep)) continue;
+    out.push(item);
+  }
+  while (out.length > 0 && out[out.length - 1].sep) out.pop();
+  return out;
+}
+
+/* 菜单组标签：取桌面菜单栏现成文案并剥去 (F) 助记后缀 */
+function menuLabel(key: string): string {
+  const raw = document.querySelector(`#menu-bar .menu-item[data-menu="${key}"]`)?.textContent ?? "";
+  return raw.replace(/\(.\)$/, "") || key;
+}
+
+let drawerTab: string | null = null;
+
+function appendDrawerRow(body: HTMLElement, item: MenuItemDef): void {
+  if (item.customEl) {
+    const row = document.createElement("div");
+    row.className = "dropdown-item dropdown-custom";
+    row.addEventListener("click", (e) => e.stopPropagation());
+    row.appendChild(item.customEl);
+    body.appendChild(row);
+    return;
+  }
+  const row = document.createElement("div");
+  row.className = "dropdown-item" + (item.disabled ? " disabled" : "");
+  const label = document.createElement("span");
+  label.textContent = (item.checked?.() ? "✓ " : "") + (item.label ?? "");
+  row.appendChild(label);
+  if (!item.disabled) {
+    row.addEventListener("click", () => {
+      closeMenuDrawer();
+      item.action?.();
+    });
+  }
+  body.appendChild(row);
+}
+
+function renderDrawerBody(): void {
+  const body = document.getElementById("drawer-body");
+  if (!body || !drawerTab) return;
+  body.innerHTML = "";
+  for (const item of filterDrawerItems(MENUS[drawerTab](), isMobile())) {
+    if (item.sep) {
+      const sep = document.createElement("div");
+      sep.className = "dropdown-sep";
+      body.appendChild(sep);
+      continue;
+    }
+    if (item.children) {
+      // 子菜单（插件菜单）：触屏无悬停，平铺为组标题 + 子条目
+      const head = document.createElement("div");
+      head.className = "drawer-subhead";
+      head.textContent = item.label ?? "";
+      body.appendChild(head);
+      for (const child of item.children()) appendDrawerRow(body, child);
+      continue;
+    }
+    appendDrawerRow(body, item);
+  }
+}
+
+function renderDrawerTabs(): void {
+  const tabs = document.getElementById("drawer-tabs");
+  if (!tabs) return;
+  tabs.innerHTML = "";
+  for (const key of Object.keys(MENUS)) {
+    const tab = document.createElement("button");
+    tab.className = "drawer-tab" + (key === drawerTab ? " active" : "");
+    tab.type = "button";
+    tab.textContent = menuLabel(key);
+    tab.addEventListener("click", () => {
+      drawerTab = key;
+      renderDrawerTabs();
+      renderDrawerBody();
+    });
+    tabs.appendChild(tab);
+  }
+}
+
+export function openMenuDrawer(): void {
+  const drawer = document.getElementById("menu-drawer");
+  if (!drawer) return;
+  hideDropdown();
+  drawerTab = drawerTab ?? Object.keys(MENUS)[0];
+  renderDrawerTabs();
+  renderDrawerBody();
+  drawer.classList.remove("hidden");
+}
+
+export function closeMenuDrawer(): void {
+  document.getElementById("menu-drawer")?.classList.add("hidden");
+}
+
 /* ========== 菜单栏交互 ========== */
 
 let activeMenuKey: string | null = null;
@@ -224,4 +328,9 @@ export function initMenubar(): void {
 
   // 状态/工具栏速度标签：点击弹出具体数值的速度选择
   document.getElementById("speed-label")?.addEventListener("click", () => app.showSpeedPicker());
+
+  /* ========== 移动端：汉堡菜单抽屉（D8）========== */
+  document.getElementById("btn-hamburger")?.addEventListener("click", () => openMenuDrawer());
+  document.getElementById("drawer-close")?.addEventListener("click", () => closeMenuDrawer());
+  document.addEventListener("rb-escape", () => closeMenuDrawer());
 }

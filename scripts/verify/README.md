@@ -13,6 +13,7 @@
 | `verify_video_winsize.py` | 视频插件「播放窗口缩放」接线：顶栏下拉与插件菜单、元数据未就绪提示、档位随视图保留、重新打开回适应窗口、全屏下禁用、档位下画面随舞台放大 | 同前两个浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_video_winsize.py` |
 | `verify_view_open_persist.py` | 视图打开即落账：插件视图（视频）打开后启动恢复存档即时含该 tab 且激活下标指向它；「关闭重开」用存档搬运两段式模拟（会话1 读 load_store，会话2 喂 save_store + 重放 boot 恢复段） | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_view_open_persist.py` |
 | `verify_inplace.py` | 原地文件（票 15）：移动端文件夹栏「📍 原地文件」区显隐（桌面隐藏）、拖入注册记录、记录跨刷新仍在（独立 localStorage 键=bookmarks.dat 对应物）、行点击打开、清除记录；UA 判移动端 | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_inplace.py`（本机无 playwright 时 `uv run --with playwright python3 -I …`） |
+| `verify_mobile_layout.py` | 移动布局与汉堡抽屉（票 16）：断点=尺寸双条件矩阵（900×600 边界/iPad 横竖屏/亚像素）、移动布局要素（工具栏精简/面板全屏 overlay/输入框≥16px/overscroll/margin 清零）、抽屉交互（开/组切换/执行即收/✕/Esc）、桌面专属项过滤（含 filterDrawerItems 纯函数直测）、欢迎文案按平台、字体栈 -apple-system、桌面回归（菜单栏/面板让位/输入框 13px 不变） | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_mobile_layout.py` |
 
 ## 已知坑（脚本已绕开，改脚本前先读）
 

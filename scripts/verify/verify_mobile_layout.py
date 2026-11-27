@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""移动布局与汉堡菜单抽屉（票 16）—— 浏览器验收。用法：先起**全新**的 dev 服务器（见 README），
+再 `python3 -I scripts/verify/verify_mobile_layout.py`。全部 PASS 退出码 0。
+
+覆盖（5 接缝）：①断点=尺寸双条件矩阵（D7）；②抽屉桌面专属项过滤（D8）；
+③欢迎文案按平台；④抽屉交互（开/组切换/执行即收/✕/Esc）；⑤移动布局要素
+（菜单栏隐/顶条/工具栏精简/面板全屏 overlay/输入框≥16px/overscroll/margin 清零）。"""
+import sys
+from playwright.sync_api import sync_playwright
+
+URL = "http://localhost:1420"
+MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+
+results = []
+
+
+def check(name, cond, detail=""):
+    results.append(bool(cond))
+    print(("PASS  " if cond else "FAIL  ") + name + ("" if cond else f"   -> {detail!r}"))
+
+
+def menubar_display(page):
+    return page.evaluate("() => getComputedStyle(document.getElementById('menu-bar')).display")
+
+
+def layout_is_mobile(page):
+    """布局范式观察点：桌面菜单栏 display:none 即移动布局（CSS 媒体查询唯一驱动，D3）"""
+    return menubar_display(page) == "none"
+
+
+def new_page(browser, w, h, ua=None):
+    ctx = browser.new_context(viewport={"width": w, "height": h}, user_agent=ua)
+    page = ctx.new_page()
+    page.set_default_timeout(6000)
+    page.goto(URL)
+    page.wait_for_selector("#btn-open")
+    page.wait_for_timeout(1200)
+    return page
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+
+    # ===== 接缝①：断点矩阵（数值规则：宽≥900 且 高≥600 = 桌面，其余移动）=====
+    cases = [
+        ("M1 iPhone 竖屏 390×844 = 移动", 390, 844, None, True),
+        ("M2 边界 900×600 = 桌面（双条件含等号）", 900, 600, None, False),
+        ("M3 宽差一像素 899×600 = 移动", 899, 600, None, True),
+        ("M4 高差一像素 1000×599 = 移动", 1000, 599, None, True),
+        ("M6 iPad 横屏 1024×768 = 桌面（UA 是 iOS 但尺寸管布局）", 1024, 768, MOBILE_UA, False),
+        ("M7 iPad 竖屏 834×1194 = 移动（宽<900，数值规则）", 834, 1194, MOBILE_UA, True),
+        ("M8 桌面默认 1000×700 = 桌面", 1000, 700, None, False),
+    ]
+    for name, w, h, ua, want_mobile in cases:
+        page = new_page(browser, w, h, ua)
+        got_mobile = layout_is_mobile(page)
+        check(name, got_mobile == want_mobile, f"menu-bar display={menubar_display(page)}")
+        page.context.close()
+
+    # ===== 接缝⑤：移动布局要素 =====
+    def vis(page, sel):
+        # 穿透祖先 display:none（computed display 不反映祖先隐藏，用布局矩形判断）
+        return page.evaluate(
+            "(s) => { const e = document.querySelector(s); if (!e) return false;"
+            " const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }",
+            sel,
+        )
+
+    def fs(page, sel):
+        return page.evaluate(
+            "(s) => getComputedStyle(document.querySelector(s)).fontSize", sel
+        )
+
+    def rect(page, sel):
+        return page.evaluate(
+            "(s) => { const r = document.querySelector(s).getBoundingClientRect();"
+            " return { x: r.x, y: r.y, w: r.width, h: r.height }; }",
+            sel,
+        )
+
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    hide_on_mobile = ["#btn-smb", "#btn-page-mode", "#btn-keyword", "#btn-bookmark-list",
+                      "#btn-bookshelf", "#btn-history", "#btn-reorder", "#btn-simp-trad",
+                      "#btn-dual-page", "#btn-on-top", "#btn-hide"]
+    keep_on_mobile = ["#btn-open", "#btn-folder", "#btn-prev-file", "#btn-next-file",
+                      "#btn-scroll", "#speed-label", "#btn-find", "#btn-bookmark", "#btn-fullscreen"]
+    check("L1 桌面专属/窄屏无用按钮隐藏", all(not vis(page, s) for s in hide_on_mobile),
+          str([s for s in hide_on_mobile if vis(page, s)]))
+    check("L2 精简后核心按钮保留", all(vis(page, s) for s in keep_on_mobile),
+          str([s for s in keep_on_mobile if not vis(page, s)]))
+    tb = rect(page, "#toolbar")
+    tb_scrollw = page.evaluate("() => document.getElementById('toolbar').scrollWidth")
+    check("L3 工具栏无横向溢出", tb["w"] >= tb_scrollw, f"rect={tb} scrollW={tb_scrollw}")
+
+    # 输入框 ≥16px（防 iOS 聚焦缩放）
+    for sel in ["#find-input", "#bookmark-desc", "#folder-filter"]:
+        check(f"L4 输入框≥16px {sel}", float(fs(page, sel).rstrip("px")) >= 16, fs(page, sel))
+
+    # overscroll 收敛
+    ob_reader = page.evaluate("() => getComputedStyle(document.querySelector('.reader-content')).overscrollBehavior")
+    ob_body = page.evaluate("() => getComputedStyle(document.body).overscrollBehavior")
+    check("L5 阅读区 overscroll contain", ob_reader == "contain", ob_reader)
+    check("L6 body overscroll none", ob_body == "none", ob_body)
+
+    # 右面板全屏 overlay：打开书签面板 → 铺满视口、阅读区 margin 清零
+    page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-open-panel', { detail: 'bookmark-panel' }))")
+    page.wait_for_timeout(300)
+    r = rect(page, "#bookmark-panel")
+    check("L7 右面板全屏 overlay（铺满视口）",
+          r["x"] == 0 and r["y"] == 0 and r["w"] == 390 and r["h"] == 844, str(r))
+    mr = page.evaluate("() => getComputedStyle(document.getElementById('reader-container')).marginRight")
+    check("L8 panel-open 阅读区 margin 清零", mr == "0px", mr)
+    page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-escape'))")
+    page.wait_for_timeout(200)
+
+    # 左侧文件夹栏全屏 overlay
+    page.evaluate("() => import('/src/folder.ts').then((m) => m.openFolderPanel())")
+    page.wait_for_timeout(600)
+    r = rect(page, "#folder-panel")
+    check("L9 文件夹栏全屏 overlay", r["x"] == 0 and r["y"] == 0 and r["w"] == 390 and r["h"] == 844, str(r))
+    ml = page.evaluate("() => getComputedStyle(document.getElementById('reader-container')).marginLeft")
+    check("L10 folder-open 阅读区 margin 清零", ml == "0px", ml)
+    # 面板头不进刘海：样式表须真实声明 safe-area padding（全屏 overlay 直达屏幕边缘）
+    header_rule = page.evaluate("""() => {
+      for (const sh of document.styleSheets) {
+        let rules; try { rules = sh.cssRules } catch { continue }
+        const walk = (rs) => { for (const r of rs) {
+          // 先判样式规则再递归：新版 Chromium 所有 CSSRule 都挂空 cssRules（真值）
+          if (r.selectorText && r.style) {
+            if (r.selectorText === '.side-panel .panel-header'
+                && (r.style.paddingTop || '').includes('env(safe-area-inset-top)')) return r.style.paddingTop;
+          }
+          if (r.cssRules && r.cssRules.length) { const hit = walk(r.cssRules); if (hit) return hit; }
+        }; return null }
+        const hit = walk(rules);
+        if (hit) return hit;
+      }
+      return null;
+    }""")
+    check("L11 面板头声明安全区 padding", header_rule is not None, header_rule)
+    page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-escape'))")
+    page.context.close()
+
+    # 桌面回归：同存档下桌面布局一切如旧
+    page = new_page(browser, 1000, 700)
+    check("D10 桌面菜单栏在", not layout_is_mobile(page))
+    check("D11 桌面工具栏按钮全在", all(vis(page, s) for s in hide_on_mobile),
+          str([s for s in hide_on_mobile if not vis(page, s)]))
+    check("D12 桌面输入框保持 13px", fs(page, "#find-input") == "13px", fs(page, "#find-input"))
+    page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-open-panel', { detail: 'bookmark-panel' }))")
+    page.wait_for_timeout(300)
+    mr = page.evaluate("() => getComputedStyle(document.getElementById('reader-container')).marginRight")
+    check("D13 桌面 panel-open margin 让位不变", mr == "300px", mr)
+    r = rect(page, "#bookmark-panel")
+    check("D14 桌面右面板仍是 300px 侧栏", r["w"] == 300 and r["x"] == 700, str(r))
+    page.context.close()
+
+    # ===== 接缝④：紧凑顶条与汉堡全屏抽屉（D8）=====
+    def drawer_open(page):
+        return page.evaluate(
+            "() => { const d = document.getElementById('menu-drawer');"
+            " return d && !d.classList.contains('hidden'); }"
+        )
+
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    check("M20 移动端紧凑顶条可见", vis(page, "#mobile-topbar"), None)
+    check("M21 汉堡按钮可见", vis(page, "#btn-hamburger"), None)
+    tb_r = rect(page, "#mobile-topbar")
+    check("M22 顶条贴顶占首行", tb_r["y"] == 0 and tb_r["h"] <= 56 and tb_r["w"] == 390, str(tb_r))
+
+    page.click("#btn-hamburger")
+    page.wait_for_timeout(200)
+    check("M23 点汉堡开全屏抽屉", drawer_open(page), None)
+    r = rect(page, "#menu-drawer")
+    check("M24 抽屉铺满视口", r["x"] == 0 and r["y"] == 0 and r["w"] == 390 and r["h"] == 844, str(r))
+    tab_n = page.evaluate("() => document.querySelectorAll('#drawer-tabs .drawer-tab').length")
+    check("M25 六个菜单组标签", tab_n == 6, tab_n)
+    page.click("#drawer-tabs .drawer-tab:nth-child(3)")  # 阅读
+    page.wait_for_timeout(150)
+    body_txt = page.inner_text("#drawer-body")
+    check("M26 组切换渲染对应条目", "翻到下页" in body_txt, body_txt[:80])
+    ih = page.evaluate(
+        "() => { const it = document.querySelector('#drawer-body .dropdown-item');"
+        " return it ? it.getBoundingClientRect().height : 0; }")
+    check("M30 抽屉条目触控目标足够高", ih >= 36, ih)
+    page.click("#drawer-tabs .drawer-tab:nth-child(2)")  # 视图
+    page.wait_for_timeout(150)
+    page.click("#drawer-body .dropdown-item", timeout=2000)  # 首条 = 外观方案…
+    page.wait_for_timeout(300)
+    panel_open = page.evaluate("() => document.body.classList.contains('panel-open')")
+    check("M27 点条目执行动作并收抽屉", (not drawer_open(page)) and panel_open,
+          f"drawer_open={drawer_open(page)} panel_open={panel_open}")
+    page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-escape'))")
+    page.wait_for_timeout(150)
+
+    # Esc 与 ✕ 关闭
+    page.click("#btn-hamburger")
+    page.wait_for_timeout(150)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    check("M28 Esc 关抽屉", not drawer_open(page), None)
+    page.click("#btn-hamburger")
+    page.wait_for_timeout(150)
+    page.click("#drawer-close")
+    page.wait_for_timeout(150)
+    check("M29 ✕ 关抽屉", not drawer_open(page), None)
+    page.context.close()
+
+    page = new_page(browser, 1000, 700)
+    check("D15 桌面无顶条无汉堡", (not vis(page, "#mobile-topbar")) and (not vis(page, "#btn-hamburger")), None)
+    check("D16 桌面抽屉不可见", not drawer_open(page), None)
+    page.context.close()
+
+    # ===== 接缝②：抽屉桌面专属项过滤（D8）=====
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    page.click("#btn-hamburger")
+    page.wait_for_timeout(200)
+    page.click("#drawer-tabs .drawer-tab:nth-child(1)")  # 文件
+    page.wait_for_timeout(150)
+    ftxt = page.inner_text("#drawer-body")
+    check("M40a 文件组无隐藏到托盘/退出", ("隐藏到托盘" not in ftxt) and ("退出" not in ftxt), ftxt[:120])
+    page.click("#drawer-tabs .drawer-tab:nth-child(2)")  # 视图
+    page.wait_for_timeout(150)
+    vtxt = page.inner_text("#drawer-body")
+    check("M40b 视图组无边框/置顶项", all(s not in vtxt for s in ["无边框模式", "从不置顶", "播放时置顶", "总是置顶"]), vtxt[:120])
+    sep_ok = page.evaluate(
+        "() => { const kids = [...document.getElementById('drawer-body').children];"
+        " if (kids.length && kids[0].classList.contains('dropdown-sep')) return 'head-sep';"
+        " if (kids.length && kids[kids.length-1].classList.contains('dropdown-sep')) return 'tail-sep';"
+        " for (let i = 1; i < kids.length; i++)"
+        "   if (kids[i].classList.contains('dropdown-sep') && kids[i-1].classList.contains('dropdown-sep'))"
+        "     return 'adj-sep@' + i;"
+        " return true; }")
+    check("M41 分隔线塌缩（无首尾/连续 sep）", sep_ok is True, sep_ok)
+    page.context.close()
+
+    # 纯函数直测（合成分隔线模式）
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    got = page.evaluate("""() => import('/src/menubar.ts').then((m) => {
+      const items = [
+        { label: 'A' },
+        { sep: true },
+        { label: 'T1', desktopOnly: true },
+        { sep: true },
+        { label: 'T2', desktopOnly: true },
+        { sep: true },
+        { label: 'C' },
+        { sep: true },
+      ];
+      const desk = m.filterDrawerItems(items, false);
+      const mob = m.filterDrawerItems(items, true);
+      return { dLen: desk.length, mLabels: mob.map((i) => i.sep ? '<sep>' : i.label) };
+    })""")
+    check("M42a 桌面原样返回", got["dLen"] == 8, got)
+    check("M42b 移动剔除桌面项并塌缩 sep", got["mLabels"] == ["A", "<sep>", "C"], got["mLabels"])
+    page.context.close()
+
+    # 桌面下拉不受影响
+    page = new_page(browser, 1000, 700)
+    page.click('.menu-item[data-menu="file"]')
+    page.wait_for_timeout(200)
+    dtxt = page.inner_text("#dropdown-content")
+    check("D17 桌面下拉仍含隐藏到托盘/退出", ("隐藏到托盘" in dtxt) and ("退出" in dtxt), dtxt[:120])
+    page.context.close()
+
+    # ===== 接缝③：欢迎文案按平台 + 字体栈 -apple-system 兜底 =====
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    wtxt = page.inner_text(".welcome-screen")
+    check("W1 移动欢迎文案无 Ctrl+O/拖拽", ("Ctrl+O" not in wtxt) and ("拖拽" not in wtxt), wtxt)
+    check("W2 移动欢迎文案有触屏指引", ("☰" in wtxt) or ("文件" in wtxt), wtxt)
+    rf = page.evaluate("() => getComputedStyle(document.getElementById('reader-content')).fontFamily")
+    check("F1 阅读区字体栈含 -apple-system 兜底", "-apple-system" in rf, rf)
+    bf = page.evaluate("() => getComputedStyle(document.body).fontFamily")
+    check("F2 移动 UI 字体栈含 -apple-system", "-apple-system" in bf, bf)
+    page.context.close()
+
+    page = new_page(browser, 1000, 700)
+    wtxt = page.inner_text(".welcome-screen")
+    check("W3 桌面欢迎文案不变", ("Ctrl+O" in wtxt) and ("拖拽" in wtxt), wtxt)
+    bf = page.evaluate("() => getComputedStyle(document.body).fontFamily")
+    check("F3 桌面 UI 字体栈不变（无 -apple-system）", "-apple-system" not in bf, bf)
+    rf = page.evaluate("() => getComputedStyle(document.getElementById('reader-content')).fontFamily")
+    check("F4 桌面阅读区字体栈含兜底（桌面平台早命中命名字体、零变化）", "-apple-system" in rf, rf)
+    page.context.close()
+
+    browser.close()
+
+print()
+if all(results):
+    print(f"ALL PASS ({sum(results)}/{len(results)})")
+    sys.exit(0)
+print(f"FAILED ({sum(results)}/{len(results)})")
+sys.exit(1)

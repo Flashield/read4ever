@@ -18,6 +18,12 @@
       <div class="menu-item" data-menu="help">帮助(H)</div>
     </div>
 
+    <!-- 移动端紧凑顶条（票 16 D8）：汉堡展开全屏菜单抽屉；桌面 display:none -->
+    <div id="mobile-topbar">
+      <button class="tb-btn" id="btn-hamburger" title="菜单">☰</button>
+      <span id="mobile-title">未打开文件</span>
+    </div>
+
     <!-- 工具栏 -->
     <div id="toolbar">
       <button class="tb-btn" id="btn-open" title="打开文件 (Ctrl+O)">📖</button>
@@ -51,6 +57,16 @@
     <!-- 下拉菜单 -->
     <div id="menu-dropdown" class="dropdown hidden">
       <div class="dropdown-content" id="dropdown-content"></div>
+    </div>
+
+    <!-- 移动端全屏菜单抽屉（票 16 D8）：组标签页 + 条目列表，复用 MENUS 定义与下拉条目样式 -->
+    <div id="menu-drawer" class="hidden">
+      <div class="drawer-header">
+        <span>菜单</span>
+        <button id="drawer-close" title="关闭">✕</button>
+      </div>
+      <div class="drawer-tabs" id="drawer-tabs"></div>
+      <div class="drawer-body" id="drawer-body"></div>
     </div>
 
     <!-- 标签页栏：无标签页时整条隐藏 -->

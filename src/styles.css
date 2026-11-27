@@ -3,6 +3,7 @@
   --menu-bar-h: 28px;
   --toolbar-h: 36px;
   --status-bar-h: 24px;
+  --mobile-topbar-h: 44px;
   --reader-bg: #f5f0e0;
   --reader-text: #333333;
   --ui-bg: #2b2b2b;
@@ -65,6 +66,12 @@ body {
 .menu-item.active {
   background: var(--accent);
   color: white;
+}
+
+/* 移动端紧凑顶条与全屏菜单抽屉（票 16 D8）：桌面恒隐藏 */
+#mobile-topbar,
+#menu-drawer {
+  display: none;
 }
 
 /* ========== 下拉菜单 ========== */
@@ -2764,4 +2771,222 @@ body.fs-immersive.show-bottom #media-dock {
 .av-listbar button:disabled:hover {
   background: var(--ui-hover);
   color: var(--ui-text);
+}
+
+/* ========== 移动布局（票 16，D7/D8）==========
+   断点=尺寸双条件（D7）：桌面布局条件 = 宽≥900 且 高≥600；
+   本块取反（宽<900 或 高<600）即移动布局，899.98/599.98 吸收视口亚像素，
+   恰好 900×600 仍为桌面。布局范式全由本媒体查询驱动（D3：尺寸管布局范式、
+   pointer/hover 既有块管触控行为，两层不冲突）；桌面默认样式零改动。 */
+@media (max-width: 899.98px), (max-height: 599.98px) {
+  /* 桌面菜单栏隐藏（D8：由紧凑顶条 + 汉堡抽屉取代） */
+  #menu-bar {
+    display: none;
+  }
+
+  /* 紧凑顶条：汉堡 + 当前文件名（顶条高度吃顶部安全区） */
+  #mobile-topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
+    padding: 0 10px;
+    padding-top: env(safe-area-inset-top);
+    padding-left: calc(10px + env(safe-area-inset-left));
+    padding-right: calc(10px + env(safe-area-inset-right));
+    background: var(--ui-bg);
+    border-bottom: 1px solid var(--ui-border);
+    flex-shrink: 0;
+  }
+
+  #btn-hamburger {
+    font-size: 18px;
+  }
+
+  /* 移动 UI 字体：完整跨平台栈（Windows 雅黑 + macOS/iOS 苹方，票 16 补 -apple-system 兜底）；
+     桌面布局不进本块、栈保持原样 */
+  html, body {
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+    overscroll-behavior: none;
+  }
+
+  #mobile-title {
+    flex: 1;
+    font-size: 14px;
+    color: #aaa;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 全屏菜单抽屉（D8）：铺满视口，组标签页 + 条目列表 */
+  #menu-drawer {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    background: var(--panel-bg);
+  }
+
+  #menu-drawer.hidden {
+    display: none;
+  }
+
+  .drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+    padding-left: calc(14px + env(safe-area-inset-left));
+    padding-right: calc(14px + env(safe-area-inset-right));
+    font-size: 16px;
+    font-weight: bold;
+    border-bottom: 1px solid var(--ui-border);
+  }
+
+  #drawer-close {
+    border: none;
+    background: transparent;
+    color: var(--ui-text);
+    font-size: 16px;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+
+  .drawer-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--ui-border);
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+
+  .drawer-tab {
+    flex: 1;
+    padding: 11px 0;
+    text-align: center;
+    font-size: 15px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #999;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .drawer-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 0 20px;
+  }
+
+  /* 条目复用下拉样式，触控目标放大；抽屉条目本就不渲染快捷键（触屏无意义） */
+  #menu-drawer .dropdown-item {
+    padding: 12px 18px;
+    font-size: 16px;
+  }
+
+  .drawer-subhead {
+    padding: 10px 18px 2px;
+    font-size: 12px;
+    color: #888;
+  }
+
+  /* 工具栏精简：桌面专属（置顶/托盘）与窄屏无用（双页）与抽屉可达的次要入口隐藏，
+     保留 打开/文件夹/上一下/下一/滚屏/速度/查找/书签/全屏；极窄屏兜底横滑 */
+  #btn-smb, #btn-page-mode, #btn-keyword, #btn-bookmark-list, #btn-bookshelf,
+  #btn-history, #btn-reorder, #btn-simp-trad, #btn-dual-page, #btn-on-top, #btn-hide {
+    display: none;
+  }
+
+  #toolbar {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  /* 输入框 ≥16px：低于该值 iOS 聚焦时会自动放大页面。
+     !important 是硬保证——功能级样式（如 #find-bar input 的 13px）现在与将来都不得低于阈值 */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* overscroll 收敛：滚动容器不把滚动链传给整页（防 iOS 橡皮筋带动各栏；
+     html/body 的 none 已并入上方字体块） */
+  .reader-content, .dropdown-content, .side-panel, .panel-body, .folder-list,
+  #kw-stats, #kw-index {
+    overscroll-behavior: contain;
+  }
+
+  /* 右面板/文件夹侧栏改全屏 overlay（D8）：铺满视口、margin 让位清零。
+     width !important 压过 applyPanelWidth 写的内联 style.width（面板宽度记忆，
+     内联样式只有 !important 能盖）；#keyword-panel 的 360px 一并覆盖 */
+  body.panel-open #reader-container,
+  body.panel-open #tab-bar,
+  body.panel-open #media-dock,
+  body.folder-open #reader-container,
+  body.folder-open #tab-bar,
+  body.folder-open #media-dock {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .side-panel, .side-panel#keyword-panel {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto !important;
+    border-left: none;
+    border-right: none;
+    box-shadow: none;
+  }
+
+  /* 面板头让出刘海/横屏侧 inset（全屏 overlay 直达屏幕边缘） */
+  .side-panel .panel-header {
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-left: calc(12px + env(safe-area-inset-left));
+    padding-right: calc(12px + env(safe-area-inset-right));
+  }
+
+  /* 全屏 overlay 无拖宽手柄（iPad 桌面布局不进本块，仍可拖宽——D11） */
+  .panel-resize {
+    display: none;
+  }
+
+  /* 菜单栏换成了顶条：查找栏顶到顶条+工具栏下；面板让位偏移清零 */
+  #find-bar {
+    top: calc(var(--mobile-topbar-h) + var(--toolbar-h) + env(safe-area-inset-top));
+  }
+
+  body.panel-open #find-bar {
+    right: 20px;
+  }
+
+  /* 沉浸模式顶条补偿：桌面规则按 --menu-bar-h 让工具栏/标签栏滑出，
+     移动布局换成顶条高度；顶条本体同桌面菜单栏滑出窗顶 */
+  body.fs-immersive #mobile-topbar {
+    position: relative;
+    z-index: 400;
+    transition: transform 0.18s;
+    transform: translateY(-100%);
+  }
+
+  body.fs-immersive #toolbar {
+    transform: translateY(calc(-100% - var(--mobile-topbar-h)));
+  }
+
+  body.fs-immersive #tab-bar {
+    transform: translateY(calc(-100% - var(--mobile-topbar-h) - var(--toolbar-h)));
+  }
+
+  body.fs-immersive.show-top #mobile-topbar {
+    transform: none;
+  }
 }

@@ -1416,6 +1416,9 @@ export function updateUI(): void {
   }
   const speedLabel = document.getElementById("speed-label");
   if (speedLabel) speedLabel.textContent = `速度:${reader.getSpeed()}px/s`;
+  // 移动端紧凑顶条标题与工具栏文件名同源（票 16 D8）
+  const mobileTitle = document.getElementById("mobile-title");
+  if (mobileTitle && fileInfo) mobileTitle.textContent = fileInfo.textContent;
   const setBtn = (id: string, active: boolean) => {
     const b = document.getElementById(id);
     if (b) b.classList.toggle("active", active);
@@ -1592,6 +1595,10 @@ export async function boot(): Promise<void> {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) persistNow();
   });
+
+  // 欢迎页按平台渲染（票 16）：静态 HTML 是桌面文案，boot 先换成平台文案；
+  // 有恢复时随即被恢复内容覆盖
+  reader.showWelcome();
 
   // 启动自动恢复：tab 描述优先；无描述沿用旧单文件锚点（作为一个 tab 恢复）
   if (s.autoRestore) {
