@@ -22,10 +22,10 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 - Tauri 2 官方稳定支持 iOS；需 macOS + 完整 Xcode + rustup targets（`aarch64-apple-ios`、`aarch64-apple-ios-sim`）
 - **`tauri-plugin-dialog` 在 iOS（2026-11-27 模拟器实测修订，推翻 11-06 三条预期）**：
-  - `open()` 面板能唤起、能切换位置（iCloud 需登录），但**目录导航完全失效**：任何位置下文件夹都可选中、长按出属性菜单，单击/双击均不进入（模拟器实测；真机待 Phase 5 复核同一现象）。→ **pick→选文件 管线在 iOS 不可用**，UTType 过滤器无从验证（spike d 并入此结论）
+  - `open()` 面板能唤起、能切换位置（iCloud 需登录），但**目录导航完全失效**：任何位置下文件夹都可选中、长按出属性菜单，单击/双击均不进入。**同日补充：模拟器自带的「文件」App（Apple 原生）同样进不去文件夹——根因在模拟器层**（iOS 18.0 runtime 的 Files/文档浏览器 UI 栈通病或 Intel 模拟器触控映射，非 tauri 插件问题；tauri picker 被同一层连累；真机 Phase 5 复核）。→ **pick→选文件 管线在 iOS 模拟器不可用**，UTType 过滤器无从验证（spike d 并入此结论）；**Phase 4「书库在文件 App 可管理」在本模拟器同样受阻**，真机复核前不按此验收
   - `directory:true` 不再抛 `FolderPickerNotImplemented`，而是给出同一个导航失效的 browser（原「硬性不支持」表述过时）
   - `save()` 选编码后系统面板不出现（spike c 实测）→ Phase 4 另存为以兜底路线为主：写 `Exports/` + 提示「可在『文件』App 查看」
-  - **连锁结论：iOS 文件入口收敛为拖入 /「用其他应用打开」→ `RunEvent::Opened` 原地管线**（已实证）；书库目录经 UIFileSharingEnabled 在「文件」App 直接可见可管理，#14 通道一的导入来源从「pick→import」改为「原地事件驱动 / 书库目录文件管理」
+  - **连锁结论：iOS 文件入口收敛为拖入 /「用其他应用打开」→ `RunEvent::Opened` 原地管线**（已实证，拖入不受导航问题影响——拖入是事件投递，不走路径浏览）；书库目录经 UIFileSharingEnabled 在「文件」App 可见（管理受上述模拟器问题暂阻，真机待验），#14 通道一的导入来源从「pick→import」改为「原地事件驱动」
   - 拖入交付物落在应用容器 `Inbox/`（Files App 可见 4 items 即证）——Inbox 即通道一导入落点的天然实现，票 14 沿用
 - iOS 编译卡点现状：~~`trash` crate 与 `lib.rs` 托盘/菜单未门控~~（票 11 已修：桌面三平台长格式门控表 + iOS 表引 objc2-ui-kit）
 - `RunEvent::Opened { urls }` 在 tauri 2.12.5 存在——Files.app「用其他应用打开」的原地 URL 事件通道可用（D2 通道二的依据；拖入模拟器窗口走同一通道）
