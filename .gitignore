@@ -28,8 +28,6 @@ src-tauri/target
 
 plugins-dev/*/dist/
 
-# iOS 工程（票 12）：gen/apple 入库但排除 Xcode 本机态
-src-tauri/gen/apple/**/*.xcuserdata/
+# iOS 工程（票 12）：xcuserstate/DerivedData（xcuserdata/build/Externals 由 gen/apple/.gitignore 排）
 src-tauri/gen/apple/**/*.xcuserstate
-src-tauri/gen/apple/build/
 src-tauri/gen/apple/DerivedData/

@@ -64,6 +64,9 @@ npm run tauri dev     # 桌面应用（需要 Rust 工具链）
 npm run dev           # 仅前端：浏览器预览（内置演示书与 mock 后端）
 npm run gen:simptrad  # 重新生成简繁字符表（需 devDependency: zhconv）
 npm run build:plugins # 打包 plugins-dev 外部插件出 .rbplugin（浏览器演示模式的 Markdown/EPUB 插件即引用其产物）
+npm run ios:dev       # iOS 模拟器开发（gen/apple 工程已入库；Mac 首次初始化跑 scripts/wizard/ios-sim-setup.sh 交互向导）
+npm run ios:build     # iOS 打包（Intel Mac 上 archive 需先配签名团队；模拟器验证走 ios:dev）
+npm run ios:open      # 用 Xcode 打开 iOS 工程
 ```
 
 ## 构建

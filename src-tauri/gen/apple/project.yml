@@ -2,7 +2,7 @@ name: Read4Ever
 options:
   bundleIdPrefix: com.zhuangbin.read4ever
   deploymentTarget:
-    iOS: 15.0
+    iOS: 16.0
 fileGroups: [../../src]
 configs:
   debug: debug
@@ -35,6 +35,9 @@ targets:
       # resources ("Multiple commands produce …/libapp.a"). They are linked
       # via LIBRARY_SEARCH_PATHS, never bundled as resources.
       - path: Externals
+        # 排除已构建的静态库：构建后用 xcodegen 重新生成会把各配置的
+        # libapp.a 副本当作冲突资源（"Multiple commands produce …/libapp.a"）。
+        # 它们经 LIBRARY_SEARCH_PATHS 链接，从不作为资源打包。
         excludes: ["**/*.a"]
       - path: Read4Ever_iOS
       - path: assets
