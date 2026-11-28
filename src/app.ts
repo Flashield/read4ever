@@ -8,7 +8,7 @@ import { showDropdown, initDropdown, type MenuItemDef } from "./dropdown";
 import { setKeepAwakeEnabled } from "./keepawake";
 import * as fullscreen from "./fullscreen";
 import * as tabs from "./tabs";
-import { detectPlatform, isDesktop, isMobile } from "./platform";
+import { detectPlatform, isDesktop, isMobile, isTouch } from "./platform";
 import type { Bookshelf, BookshelfItem, FileContent, StoreData } from "./types";
 
 /* 路径文件名（含 smb:// 的 / 分隔）；viewName 额外剥掉 zip 复合路径的条目部分 */
@@ -1254,24 +1254,29 @@ function initDblClickEdit(): void {
   });
 }
 
-/* 阅读区右键菜单（插件视图显示期间不弹出） */
+/* 阅读区上下文菜单条目（右键与触屏长按双通道共用；插件视图显示期间不弹出） */
+export function showReaderContextMenu(x: number, y: number): void {
+  const pluginActive = !document.getElementById("plugin-view-host")?.classList.contains("hidden");
+  if (!state.filePath || pluginActive) return;
+  showDropdown(
+    [
+      {
+        label: "在文件夹栏中定位当前文件",
+        action: () => {
+          void import("./folder").then((f) => f.revealFile(state.realPath || state.filePath));
+        },
+      },
+    ],
+    x,
+    y
+  );
+}
+
+/* 阅读区右键菜单（原生通道；触屏长按通道见 touch.ts） */
 function initReaderContextMenu(): void {
   (document.getElementById("reader-content") as HTMLElement).addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    const pluginActive = !document.getElementById("plugin-view-host")?.classList.contains("hidden");
-    if (!state.filePath || pluginActive) return;
-    showDropdown(
-      [
-        {
-          label: "在文件夹栏中定位当前文件",
-          action: () => {
-            void import("./folder").then((f) => f.revealFile(state.realPath || state.filePath));
-          },
-        },
-      ],
-      e.clientX,
-      e.clientY
-    );
+    showReaderContextMenu(e.clientX, e.clientY);
   });
 }
 
@@ -1566,6 +1571,11 @@ export async function boot(): Promise<void> {
   initEditModal();
   initDblClickEdit();
   initReaderContextMenu();
+  if (isTouch()) {
+    // 触屏阅读手势（票 17，D9）：动态引入，桌面连模块都不拉
+    const { initTouchGestures } = await import("./touch");
+    initTouchGestures();
+  }
   initEncodingSwitcher();
   if (!isMobile()) initDragDrop(); // 移动端无系统拖拽（iOS 文件经 picker/Files.app 进入）
   fullscreen.initFullscreen();

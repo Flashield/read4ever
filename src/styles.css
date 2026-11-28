@@ -296,6 +296,14 @@ body {
   overflow-y: hidden;
 }
 
+/* 触屏阅读手势（票 17）：压掉 iOS 长按系统标注，让长按菜单与原生 contextmenu 通道保持唯一；
+   文本选择保留（选区非空时手势主动让路） */
+@media ((hover: none) and (pointer: coarse)) {
+  .reader-content {
+    -webkit-touch-callout: none;
+  }
+}
+
 /* 轻提示 */
 #rb-toast {
   position: fixed;
