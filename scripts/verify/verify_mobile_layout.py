@@ -44,14 +44,16 @@ def new_page(browser, w, h, ua=None):
 with sync_playwright() as p:
     browser = p.chromium.launch()
 
-    # ===== 接缝①：断点矩阵（数值规则：宽≥900 且 高≥600 = 桌面，其余移动）=====
+    # ===== 接缝①：断点矩阵（数值规则：宽≥768 且 高≥600 = 桌面，其余移动；2026-11-28 裁决 900→768）=====
     cases = [
         ("M1 iPhone 竖屏 390×844 = 移动", 390, 844, None, True),
-        ("M2 边界 900×600 = 桌面（双条件含等号）", 900, 600, None, False),
-        ("M3 宽差一像素 899×600 = 移动", 899, 600, None, True),
+        ("M1b iPhone 横屏 844×390 = 移动（高<600 拦住）", 844, 390, None, True),
+        ("M2 边界 768×600 = 桌面（双条件含等号）", 768, 600, None, False),
+        ("M3 宽差一像素 767×600 = 移动", 767, 600, None, True),
         ("M4 高差一像素 1000×599 = 移动", 1000, 599, None, True),
         ("M6 iPad 横屏 1024×768 = 桌面（UA 是 iOS 但尺寸管布局）", 1024, 768, MOBILE_UA, False),
-        ("M7 iPad 竖屏 834×1194 = 移动（宽<900，数值规则）", 834, 1194, MOBILE_UA, True),
+        ("M7 iPad Pro 11 竖屏 834×1194 = 桌面（裁决后全 iPad 全方向桌面）", 834, 1194, MOBILE_UA, False),
+        ("M7b iPad mini 竖屏 768×1024 = 桌面", 768, 1024, MOBILE_UA, False),
         ("M8 桌面默认 1000×700 = 桌面", 1000, 700, None, False),
     ]
     for name, w, h, ua, want_mobile in cases:

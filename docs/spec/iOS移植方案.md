@@ -43,7 +43,7 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 | D4 | 全屏与沉浸统一走公共模块 | 桌面与触屏统一走 `fullscreen.ts` 公共沉浸模块（`body.fs-immersive`），移动端不另设机制——触屏下 `requestFullscreen` 被拒时公共模块自动降级 CSS 沉浸，行为已内置，iOS 零新增 |
 | D5 | 移除死插件 | `tauri-plugin-fs`/`tauri-plugin-opener` JS 侧从未调用，删除以减依赖面与权限面（已完成） |
 | D6 | 回收站 | 桌面 `trash::delete`；移动端移入 `<app_data_dir>/Trash/`，Phase 1 直接正式实现（复用 `unique_child` 冲突编号，核心逻辑抽宿主可测纯函数+单测） |
-| D7 | 布局断点=尺寸双条件 | 桌面布局条件=宽≥900px **且** 高≥600px（iPad 全方向桌面布局；iPhone 全方向移动布局，横屏 ~430px 高不误入）；触控微调沿用 `(hover:none) and (pointer:coarse)` 既有媒体块 |
+| D7 | 布局断点=尺寸双条件 | 桌面布局条件=宽≥**768**px **且** 高≥600px（iPad 全方向桌面布局；iPhone 全方向移动布局，横屏 ~430px 高由高度条件拦住不误入）；触控微调沿用 `(hover:none) and (pointer:coarse)` 既有媒体块。**2026-11-28 裁决（票 16）**：原 900px 与本行「iPad 全方向桌面」矛盾——iPad Air/mini 10.9/Pro 11 竖屏仅 820/768/834pt 宽，用户确认改 768（各 iPad 型号竖屏宽度最小值）后全 iPad 全方向桌面成立 |
 | D8 | iPhone 菜单收纳=紧凑顶条+汉堡全屏抽屉 | 顶部窄条 + 汉堡展开全屏菜单抽屉（复用 MENUS 与 dropdown 渲染）；桌面专属项（隐藏到托盘/退出）在移动菜单隐藏，后端 `hide_to_tray`/`exit_app` 加 iOS no-op 分支（命令注册保持两端一致） |
 | D9 | 触屏阅读手势=合并方案 | 中央点按=自动滚屏开/停（ReadBook 灵魂；手指滑动期间自动滚屏挂起、松手恢复）；页模式下左/右 1/3 点按=翻/上翻；横滑≈60px=上/下一个文件；长按≈500ms（位移阈值，空选区）+ 原生 `contextmenu` 双通道=上下文菜单；沉浸模式入口移到工具栏/菜单按钮 |
 | D10 | 最低 iOS 16.0 | 部署目标 16.0（project.yml/Podfile/pbxproj 三处一致，改目标须同改三处）；identifier 沿用 `com.zhuangbin.read4ever`；iOS 图标已生成可复用；模拟器为主验证，真机签名入口按个人免费 Apple ID 预留。Info.plist 含 ATS 例外（NSAllowsArbitraryLoads，dev 模式 http 加载所需）——**Phase 6 上架前须回收收紧** |
