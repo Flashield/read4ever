@@ -9,7 +9,9 @@ import * as app from "../app";
 import { api } from "../api";
 import { naturalCompare } from "../natural";
 import * as mediaDock from "../mediaDock";
+import { isTouch } from "../platform";
 import * as tabs from "../tabs";
+import { insertionIndex, targetIndex } from "../drag_reorder";
 import { extOf, pluginIdOfView, pluginSetting, setPluginSetting } from "./registry";
 import type { FileEntry } from "../types";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "./types";
@@ -29,6 +31,10 @@ const MIME: Record<string, string> = {
 };
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/* 触屏长按拖动口径（与 src/touch.ts 阅读区手势同值：跨模块各自成文，不共享 import） */
+const LONGPRESS_MS = 500;
+const MOVE_THRESHOLD = 10;
 
 const baseName = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() || p;
 
@@ -727,6 +733,118 @@ class AudioView implements PluginViewInstance {
     input.addEventListener("blur", () => done(true));
   }
 
+  /* ========== 触屏长按拖动重排（票 18 D11；仅触屏挂载，桌面走 HTML5 DnD） ========== */
+  /* 一次触摸序列：播放列表行上按住 ≈500ms 且未越过位移阈值 → 武装拖动（源行半透明）；
+     此后 touchmove preventDefault 压住原生滚动，跟随指针更新落点指示线（行中点口径），
+     列表边缘自动滚动；松手按插入位提交（insertionIndex/targetIndex → 复用 dropTo 口径），
+     touchcancel/第二指/控件上按住一律不武装或中止；提交后吃掉合成 click 防误播。 */
+
+  private dragTouchTimer = 0;
+  private dragArmed = false;
+  private dragSrcRow = -1;
+  private dragStartY = 0;
+  private suppressClick = false;
+
+  private clearTouchDragMarks(): void {
+    this.ctx?.host
+      .querySelectorAll(".av-row.av-drag-src, .av-row.av-drop-above, .av-row.av-drop-below")
+      .forEach((el) => el.classList.remove("av-drag-src", "av-drop-above", "av-drop-below"));
+  }
+
+  /** 拖动中的落点指示 + 列表边缘自动滚动（指针近上下缘时逐帧滚，长列表可达远处行） */
+  private updateDropMarker(y: number, list: HTMLElement): void {
+    const rows = [...list.querySelectorAll(".av-row")] as HTMLElement[];
+    if (!rows.length) return;
+    const stage = this.q<HTMLElement>(".av-stage");
+    if (stage) {
+      const sr = stage.getBoundingClientRect();
+      if (y - sr.top < 48) stage.scrollTop -= 14;
+      else if (sr.bottom - y < 48) stage.scrollTop += 14;
+    }
+    const mids = rows.map((r) => r.getBoundingClientRect().top + r.offsetHeight / 2);
+    const insertAt = insertionIndex(mids, y);
+    this.clearTouchDragMarks();
+    const anchor = rows[Math.min(insertAt, rows.length - 1)];
+    anchor.classList.add(insertAt < mids.length ? "av-drop-above" : "av-drop-below");
+  }
+
+  private abortTouchDrag(): void {
+    if (this.dragTouchTimer) {
+      window.clearTimeout(this.dragTouchTimer);
+      this.dragTouchTimer = 0;
+    }
+    this.dragArmed = false;
+    this.dragSrcRow = -1;
+    this.clearTouchDragMarks();
+  }
+
+  private initTouchDrag(list: HTMLElement): void {
+    list.addEventListener("touchstart", (e) => {
+      const target = e.target as HTMLElement;
+      const row = target.closest(".av-row") as HTMLElement | null;
+      if (!row || this.queueIsDir || e.touches.length !== 1) return;
+      if (target.closest("button, input, select")) return; // 删除按钮等控件不武装
+      const rows = [...list.querySelectorAll(".av-row")] as HTMLElement[];
+      const i = rows.indexOf(row);
+      if (i < 0) return;
+      this.dragSrcRow = i;
+      this.dragStartY = e.touches[0].clientY;
+      this.dragTouchTimer = window.setTimeout(() => {
+        this.dragTouchTimer = 0;
+        this.dragArmed = true;
+        rows[i]?.classList.add("av-drag-src");
+      }, LONGPRESS_MS);
+    }, { passive: true });
+
+    list.addEventListener("touchmove", (e) => {
+      if (e.touches.length !== 1) {
+        this.abortTouchDrag(); // 第二指落下：交给系统
+        return;
+      }
+      if (!this.dragArmed) {
+        // 未武装时不动指针事件：移动越过阈值=用户在滚动列表，放弃武装
+        if (this.dragTouchTimer && Math.abs(e.touches[0].clientY - this.dragStartY) > MOVE_THRESHOLD) {
+          window.clearTimeout(this.dragTouchTimer);
+          this.dragTouchTimer = 0;
+        }
+        return;
+      }
+      e.preventDefault(); // 武装后压住原生滚动（按住未动期间浏览器未接管，此处仍可取消）
+      this.updateDropMarker(e.touches[0].clientY, list);
+    }, { passive: false });
+
+    const finish = (e: TouchEvent, commit: boolean): void => {
+      if (this.dragTouchTimer) {
+        window.clearTimeout(this.dragTouchTimer);
+        this.dragTouchTimer = 0;
+      }
+      if (!this.dragArmed) return;
+      const src = this.dragSrcRow;
+      if (commit && src >= 0) {
+        const rows = [...list.querySelectorAll(".av-row")] as HTMLElement[];
+        const y = e.changedTouches[0]?.clientY ?? 0;
+        const mids = rows.map((r) => r.getBoundingClientRect().top + r.offsetHeight / 2);
+        this.clearTouchDragMarks();
+        this.dragFrom = src;
+        this.dropTo(targetIndex(insertionIndex(mids, y), src));
+        this.dragArmed = false;
+        this.dragSrcRow = -1;
+        this.suppressClick = true; // 拖完的合成 click 不触发点行播放
+      } else {
+        this.abortTouchDrag(); // 中止路径与武装前放弃同形：计时器/指针/标记一次清干净
+      }
+    };
+    list.addEventListener("touchend", (e) => finish(e, true), { passive: false });
+    list.addEventListener("touchcancel", (e) => finish(e, false), { passive: false });
+    list.addEventListener("click", (e) => {
+      if (this.suppressClick) {
+        e.stopPropagation();
+        e.preventDefault();
+        this.suppressClick = false;
+      }
+    }, true);
+  }
+
   /* ========== 视图构建 ========== */
 
   private buildView(): void {
@@ -893,6 +1011,10 @@ class AudioView implements PluginViewInstance {
     });
 
     window.addEventListener("keydown", this.onKey);
+    if (isTouch()) {
+      const list = this.q<HTMLElement>(".av-list");
+      if (list) this.initTouchDrag(list);
+    }
   }
 
   private toggleMute(btn: HTMLElement): void {
@@ -989,6 +1111,8 @@ class AudioView implements PluginViewInstance {
   deactivate(): void {
     this.saveCurrentPosition(); // 关视图：落盘位置
     persistPositions();
+    this.abortTouchDrag(); // 触屏拖动残留态清理（监听器随宿主 DOM 销毁）
+    this.suppressClick = false;
     liveViews.delete(this);
     mediaDock.detach(this.viewId); // registry closeView 亦会 detach，此处幂等兜底
     this.sessionEl = null;
@@ -1020,9 +1144,9 @@ class AudioView implements PluginViewInstance {
 export const audioViewerPlugin: Read4EverPlugin = {
   id: PID,
   name: "音频播放",
-  version: "1.0.0",
+  version: "1.1.0",
   description:
-    "播放常见音频格式（含 zip 内音频）：打开文件所在目录自动成队列连播，支持多个可保存的命名播放列表（添加文件/文件夹、拖拽排序、目录队列一键存为列表）；切标签页与进托盘后台播放不中断（迷你条可控切曲）；记住播放位置自动续播；2GB+ 大文件流式按需分块；支持多标签页多实例",
+    "播放常见音频格式（含 zip 内音频）：打开文件所在目录自动成队列连播，支持多个可保存的命名播放列表（添加文件/文件夹、桌面拖拽排序、触屏长按拖动排序、目录队列一键存为列表）；切标签页与进托盘后台播放不中断（迷你条可控切曲）；记住播放位置自动续播；2GB+ 大文件流式按需分块；支持多标签页多实例",
   extensions: EXTENSIONS,
   wantsStream: true,
   backgroundPlayback: true,

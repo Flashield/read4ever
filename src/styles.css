@@ -2781,6 +2781,44 @@ body.fs-immersive.show-bottom #media-dock {
   color: var(--ui-text);
 }
 
+/* ========== 触屏插件手势（票 18，D11）==========
+   全部挂在 body.platform-touch 下（platform.ts 按主输入判定），桌面零变化。
+   iPad（宽≥768 桌面布局）保留拖宽；手机进下方移动块 display:none（票 16 口径不变）。 */
+
+/* 图片查看器：单指原生滚屏（pan-x pan-y 不含 pinch-zoom/double-tap-zoom，归插件手势） */
+body.platform-touch .imgv-stage {
+  touch-action: pan-x pan-y;
+}
+
+/* 音频列表行：长按拖动重排——压 iOS 长按系统标注与文本选择 */
+body.platform-touch .av-row {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* 拖动视觉反馈：源行半透明，落点插入线挂在锚行上沿/下沿 */
+.av-row.av-drag-src {
+  opacity: 0.4;
+}
+.av-row.av-drop-above {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.av-row.av-drop-below {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* 面板拖宽手柄：触屏命中区加宽（7px→22px，吃进面板 14px）+ 禁浏览器手势
+   （touch-action:none 下触屏 pointermove 不被原生滚动夺走） */
+body.platform-touch .panel-resize {
+  left: -14px;
+  width: 22px;
+  touch-action: none;
+}
+body.platform-touch .panel-left .panel-resize.at-right {
+  left: auto;
+  right: -14px;
+}
+
 /* ========== 移动布局（票 16，D7/D8）==========
    断点=尺寸双条件（D7，2026-11-28 裁决：900 → 768——原 900 与「iPad 全方向桌面」
    矛盾，iPad Air/Pro 11 竖屏 820/834pt < 900；取 768 后全 iPad 全方向桌面，

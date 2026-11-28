@@ -7,6 +7,7 @@
 import { api } from "../api";
 import * as app from "../app";
 import { showDropdown } from "../dropdown";
+import { isTouch } from "../platform";
 import { activeViewId, instanceOf, pluginSetting, setPluginSetting } from "./registry";
 import type { MenuItemDef } from "../dropdown";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "./types";
@@ -55,6 +56,9 @@ const extMime = (name: string): string => {
   const m = name.toLowerCase().match(/\.[a-z0-9]+$/);
   return (m && MIME[m[0]]) || "application/octet-stream";
 };
+
+/** 缩放倍率钳制（0.02–20）：布局倍率/zoomAt/触屏手势种子共用一个口径 */
+const clampZoom = (r: number): number => Math.min(20, Math.max(0.02, r));
 const baseName = (p: string): string => p.split(/[\\/:]+/).filter(Boolean).pop() || p;
 const parentOf = (p: string): string => {
   const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
@@ -616,7 +620,7 @@ class ImageView implements PluginViewInstance {
       else if (this.fitMode === "width") r = availW / visW;
       else if (this.fitMode === "height") r = availH / visH;
       else r = this.zoom;
-      return Math.min(20, Math.max(0.02, r));
+      return clampZoom(r);
     };
 
     // 每帧按自身展示要求独立计算倍率（当前帧决定整体缩放基准），仍是互相独立的图片
@@ -710,13 +714,119 @@ class ImageView implements PluginViewInstance {
     const oldH = frame.getBoundingClientRect().height;
     const bx = stage.scrollLeft + px; // 光标处的内容坐标（视觉空间）
     const by = stage.scrollTop + py;
-    this.zoom = Math.min(20, Math.max(0.02, this.zoom * factor));
+    this.zoom = clampZoom(this.zoom * factor);
     this.applyLayout();
     const newW = frame.getBoundingClientRect().width;
     const newH = frame.getBoundingClientRect().height;
     const f = newW / oldW;
     stage.scrollLeft = Math.max(0, newW / 2 + (bx - oldW / 2) * f - px);
     stage.scrollTop = Math.max(0, newH / 2 + (by - oldH / 2) * f - py);
+  }
+
+  /* ========== 触屏手势（票 18 D11）：双指捏合缩放 + 双击切换适应 ========== */
+  /* 仅触屏挂载；stage 的 touch-action=pan-x pan-y 由 CSS 管（platform-touch 类）：
+     单指原生滚屏、双指/双击归本手势。捏合以双指中点为焦点走 zoomAt；
+     从适应窗口进入缩放时以当前显示倍率为种子（避免跳到原始大小）；
+     双击在「适应窗口」与「当前倍率 ×2（焦点=点按处）」间切换。
+     捏合/双击期间自动滚屏挂起（与滚轮缩放同语义，2 秒自恢复）。 */
+
+  private pinchDist = 0;
+  private tapX = 0;
+  private tapY = 0;
+  private tapT = 0;
+  private tapValid = false;
+  private lastTapT = 0;
+  private lastTapX = 0;
+  private lastTapY = 0;
+
+  private suspendScrollForGesture(): void {
+    if (this.scrollOn) {
+      this.scrollSuspended = true;
+      this.suspendedAt = performance.now();
+    }
+  }
+
+  /** 双击切换：非适应窗口 → 回适应窗口；适应窗口 → 当前倍率 ×2（焦点=点按处）。
+   *  先种 zoom 再 zoomAt(1)：zoomAt 实测的 f=newW/oldW 承担焦点补偿数学。 */
+  private doubleTapZoom(px: number, py: number): void {
+    if (this.fitMode !== "contain") {
+      this.setFit("contain");
+      return;
+    }
+    const cur = this.tape[this.tapeCur];
+    this.zoom = clampZoom((cur?.ratio || 1) * 2);
+    this.zoomAt(1, px, py);
+  }
+
+  private initTouchGestures(stage: HTMLElement): void {
+    stage.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        const a = e.touches[0];
+        const b = e.touches[1];
+        this.pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        this.tapValid = false; // 双指不成点按
+        this.lastTapT = 0; // 捏合前后的孤击不成双击
+        if (this.fitMode !== "custom") {
+          const cur = this.tape[this.tapeCur];
+          this.zoom = clampZoom(cur?.ratio || 1); // 种子=当前显示倍率
+        }
+        this.suspendScrollForGesture();
+      } else if (e.touches.length === 1) {
+        const t = e.touches[0];
+        this.tapX = t.clientX;
+        this.tapY = t.clientY;
+        this.tapT = Date.now();
+        this.tapValid = true;
+      }
+    }, { passive: true });
+
+    stage.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2 && this.pinchDist > 0) {
+        e.preventDefault(); // 双指期间压住原生滚动/缩放
+        const a = e.touches[0];
+        const b = e.touches[1];
+        const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (d > 0 && Math.abs(d - this.pinchDist) >= 2) {
+          const rect = stage.getBoundingClientRect();
+          this.zoomAt(
+            d / this.pinchDist,
+            (a.clientX + b.clientX) / 2 - rect.left,
+            (a.clientY + b.clientY) / 2 - rect.top
+          );
+          this.pinchDist = d;
+        }
+        return;
+      }
+      if (e.touches.length === 1 && this.tapValid) {
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - this.tapX, t.clientY - this.tapY) > 10) this.tapValid = false;
+      }
+    }, { passive: false });
+
+    stage.addEventListener("touchend", (e) => {
+      if (e.touches.length === 0) this.pinchDist = 0;
+      if (e.touches.length > 0) {
+        this.tapValid = false; // 还有手指：不成点按
+        return;
+      }
+      if (this.tapValid && e.changedTouches.length === 1 && Date.now() - this.tapT < 300) {
+        const t = e.changedTouches[0];
+        const now = Date.now();
+        if (this.lastTapT && now - this.lastTapT < 350 &&
+            Math.hypot(t.clientX - this.lastTapX, t.clientY - this.lastTapY) < 30) {
+          this.lastTapT = 0;
+          this.tapValid = false;
+          this.suspendScrollForGesture();
+          const rect = stage.getBoundingClientRect();
+          this.doubleTapZoom(t.clientX - rect.left, t.clientY - rect.top);
+          e.preventDefault(); // 吃掉合成鼠标事件（防触发桌面双击路径）
+        } else {
+          this.lastTapT = now;
+          this.lastTapX = t.clientX;
+          this.lastTapY = t.clientY;
+        }
+      }
+    }, { passive: false });
   }
 
   /* ========== 播放：幻灯 + 自动滚屏 ========== */
@@ -1212,6 +1322,7 @@ class ImageView implements PluginViewInstance {
     }, { passive: false });
 
     window.addEventListener("resize", this.onResizeHandler);
+    if (isTouch()) this.initTouchGestures(stage);
     this.syncButtons(); // 控件初始值与当前设置同步
   }
 
@@ -1328,9 +1439,9 @@ function menu(): MenuItemDef[] {
 export const imageViewerPlugin: Read4EverPlugin = {
   id: PID,
   name: "图片查看",
-  version: "1.7.0",
+  version: "1.8.0",
   description:
-    "查看常见图片格式：缩放（滚轮以鼠标为焦点）/旋转/缩放模式下拉（适应窗口·适宽·适高·原始大小）；播放模式下拉（滚屏/幻灯，选中显示对应设置项）：滚屏向下/向右/向左无缝拼接预加载，幻灯按间隔自动换张，跨目录与跨压缩包接续；支持多标签页多实例",
+    "查看常见图片格式：缩放（桌面滚轮以鼠标为焦点，触屏双指捏合缩放+双击切换适应窗口/放大）/旋转/缩放模式下拉（适应窗口·适宽·适高·原始大小）；播放模式下拉（滚屏/幻灯，选中显示对应设置项）：滚屏向下/向右/向左无缝拼接预加载，幻灯按间隔自动换张，跨目录与跨压缩包接续；支持多标签页多实例",
   extensions: EXTENSIONS,
   menu,
   createView: () => new ImageView(),

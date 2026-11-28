@@ -49,7 +49,11 @@ export function initPanelResize(panel: HTMLElement, side: "left" | "right" = "ri
     e.preventDefault();
     const startX = e.clientX;
     const startW = panel.getBoundingClientRect().width;
-    handle.setPointerCapture(e.pointerId);
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* 指针已失效（合成事件/极快点抬）：触屏本有隐式捕获、鼠标路径不受影响 */
+    }
     document.body.classList.add("resizing");
     const move = (ev: PointerEvent) => {
       const delta = side === "left" ? ev.clientX - startX : startX - ev.clientX;

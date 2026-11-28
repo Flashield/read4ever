@@ -100,6 +100,8 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 5. `panels.ts`/`folder.ts`：触屏跳过面板拖拽缩放、面板外点击关闭；`reader.ts` 欢迎文案按平台；`themes.ts` 字体栈追加 `-apple-system` 兜底（SimSun→Songti SC 已覆盖 iOS；仿宋/黑体 iOS 无对应字体，回落 serif/sans-serif 属已知取舍）
 6. 插件查看器手势（D11）：图片查看器双指捏合缩放 + 双击切换适应；音频播放列表长按 + pointer 拖动重排；`initPanelResize` 触屏命中区加宽 + `touch-action:none`（iPad 保留拖宽）
 
+**落地记录（2026-11-28 票 18）**：图片查看器触屏手势挂 stage（仅 `platform.isTouch`）：双指捏合以双指中点为焦点走 `zoomAt`（从适应窗口进入时以当前显示倍率为种子，不跳原始大小；自动滚屏挂起与滚轮缩放同语义）；双击在「适应窗口 ↔ 当前倍率 ×2（焦点=点按处）」间切换；CSS `body.platform-touch .imgv-stage { touch-action: pan-x pan-y }`——单指原生滚屏、双指/双击归手势。音频播放列表长按 ≈500ms（位移阈值 10px 让路原生滚动）+ 拖动重排（纯函数核 `src/drag_reorder.ts`：行中点插入位 + dropTo 最终下标口径对齐桌面 HTML5 DnD；落点指示线、列表边缘自动滚动、越界钳位；touchcancel/第二指/控件按住不武装；提交吃合成 click 防误播）；目录队列只读不变。面板拖宽 `body.platform-touch` 下手柄 7px→22px + `touch-action:none`（手机移动块 display:none 票 16 口径保持）；`initPanelResize` 的 `setPointerCapture` 加失效防御（触屏有隐式捕获，鼠标路径不变）。验证：新增 `scripts/verify/verify_plugin_touch_gestures.py` 27 项全绿（iPad 834×1194 桌面布局 + 桌面 + 手机三上下文）、既有 8 验收脚本回归全绿、`npm run build` 绿；模拟器/真机原生手感（捏合插值、长按系统标注抑制实测）待人工复核。
+
 **范围冻结**：多标签页、媒体坞、设置中心等 2026-11-06 复审后桌面新增功能随共享前端带入、保证可用，本阶段不做其触屏专项适配（后续另立方案）。
 
 **验证**：Linux 浏览器设备模拟为主调试场；桌面 `tauri dev` 默认尺寸像素级不变；模拟器（iPhone 15 Pro 刘凹屏）单手操作全链路 + 安全区正确。
