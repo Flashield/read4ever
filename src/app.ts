@@ -1114,7 +1114,19 @@ export function saveAs(): void {
 
 async function pickSaveAs(encoding: string): Promise<void> {
   const base = state.fileName.replace(/\.txt$/i, "");
-  const p = await api.pickSaveFile(`${base}-整理版.txt`);
+  const name = `${base}-整理版.txt`;
+  // 移动端（票 19）：iOS 系统保存面板不出现且 dialog save() 会挂死（spec S2
+  // 兜底转正）——直接导出书库 Exports/，「文件」App 可见可达
+  if (isMobile()) {
+    try {
+      await api.exportText(name, currentDisplayText(), encoding);
+      toast("已导出到书库 Exports/，可在「文件」App 查看");
+    } catch (e) {
+      showMessage("导出失败", String(e));
+    }
+    return;
+  }
+  const p = await api.pickSaveFile(name);
   if (!p) return;
   try {
     await api.saveText(p, currentDisplayText(), encoding);

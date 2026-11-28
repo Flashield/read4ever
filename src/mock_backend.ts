@@ -1039,6 +1039,23 @@ window.__TAURI_INTERNALS__ = {
         // abs_in(".") 即根；mock 的 list_dir(".") 走虚拟根，folder 侧栏 LIBRARY_TOKEN
         // 显示特判分支由此可演示）
         return Promise.resolve(".");
+      case "export_text_file": {
+        // 移动端另存为演示（票 19）：文本写书库（MOCK_FOLDER）Exports/，重名自动
+        // 编号——与真实后端 export_text_to_library 同规则（「文件」App 可见性由
+        // UIFileSharingEnabled 承担，mock 里即 Exports 在书库树内可见可打开）
+        const name = String(args.name ?? "");
+        if (!name || /[\\/:]/.test(name) || name === "." || name === "..") {
+          return Promise.reject("导出文件名不合法: " + name);
+        }
+        const exportsDirPath = MOCK_FOLDER + "\\Exports";
+        const exportsDir = fsEnsureDir(exportsDirPath);
+        if (!exportsDir) return Promise.reject("导出目录创建失败");
+        const finalName = mockUniqueName(exportsDir, name);
+        exportsDir.children.set(finalName, mockFile(String(args.content ?? "")));
+        const out = fsJoin(exportsDirPath, finalName);
+        console.log("[mock] export_text_file →", out);
+        return Promise.resolve(out);
+      }
       case "list_inplace_files": {
         // 原地记录（票 15）：bookmarks.dat 的浏览器对应物是独立 localStorage 键
         //（不经存档 store——与真实后端 read4ever.json 零新增字段同理）。
@@ -1225,4 +1242,14 @@ window.__TAURI_INTERNALS__ = {
 };
 
 console.log("[mock] 浏览器演示后端已启用（3 本演示书，依次弹出）");
+
+/* 验收调试缝（票 19）：只读查 VFS 节点（openPath 的 demoContent 按名兜底演示书，
+   验不了 Exports 导出的真实落盘内容——脚本经此核对）。null=不存在 */
+/* @ts-expect-error 扩展 window */
+window.__RB_MOCK_VFS = (p: string): { dir: boolean; content: string | null } | null => {
+  const n = fsGet(p);
+  if (!n) return null;
+  return n.dir ? { dir: true, content: null } : { dir: false, content: (n as { content: string }).content };
+};
+
 export {};

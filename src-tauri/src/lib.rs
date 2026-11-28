@@ -86,6 +86,7 @@ pub fn run() {
             commands::read_zip_entry,
             commands::save_text_file,
             commands::edit_save,
+            commands::export_text_file,
             commands::reorder,
             commands::find_next,
             commands::find_prev,

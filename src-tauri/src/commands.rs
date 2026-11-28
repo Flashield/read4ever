@@ -166,6 +166,17 @@ pub fn edit_save(app: AppHandle, path: String, content: String, encoding: String
     fs::write(&path, &bytes).map_err(|e| format!("编辑保存失败: {}", e))
 }
 
+/// 移动端另存为（票 19）：文本导出书库 Exports/（「文件」App 可见），
+/// 重名自动编号，返回存储路径令牌（库根相对）。iOS 系统保存面板不出现
+/// 且 invoke 永不 resolve（spec S2 实测，dialog save() 会挂死）——移动端
+/// 不走 dialog，前端平台分流后只在此到货。桌面无书库概念，显式报错
+#[tauri::command]
+pub fn export_text_file(app: AppHandle, name: String, content: String, encoding: String) -> Result<String, String> {
+    let base = pathmap::mobile_base(&app).ok_or_else(|| "仅移动端支持导出到书库".to_string())?;
+    let abs = export_text_to_library(&base, &name, &content, &encoding)?;
+    Ok(pathmap::stored_in(&app, &abs.to_string_lossy()))
+}
+
 /// 重新排版
 #[tauri::command]
 pub fn reorder(content: String) -> String {
@@ -757,6 +768,27 @@ pub(crate) fn import_into_library(
     Ok(out)
 }
 
+/// 移动端另存为导出核（票 19，S2 兜底转正）：文本按编码写入库根 Exports/
+/// （「文件」App 经 UIFileSharingEnabled 可见），重名沿用 unique_child 编号，
+/// 返回落点。纯文件系统操作（不触 tauri），宿主可测；调用方 export_text_file
+/// 命令负责书库基解析与出参存储化。name 是单个文件名（非子目录路径）
+pub(crate) fn export_text_to_library(
+    lib_root: &Path,
+    name: &str,
+    content: &str,
+    encoding: &str,
+) -> Result<PathBuf, String> {
+    if has_invalid_name_char(name) || name == "." || name == ".." {
+        return Err(format!("导出文件名不合法: {}", name));
+    }
+    let exports = lib_root.join("Exports");
+    fs::create_dir_all(&exports).map_err(|e| format!("创建导出目录失败: {}", e))?;
+    let target = unique_child(&exports, name);
+    let bytes = crate::encoding::encode_text(content, encoding);
+    fs::write(&target, &bytes).map_err(|e| format!("导出失败: {}", e))?;
+    Ok(target)
+}
+
 #[cfg(test)]
 mod import_tests {
     use super::*;
@@ -861,6 +893,80 @@ mod import_tests {
         }
         assert!(!case.join("外面").exists(), "穿越目标不得落盘");
         assert!(!lib.join("Inbox").exists(), "被拒绝的导入不得创建目录");
+        fs::remove_dir_all(&case).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    fn temp_case_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "read4ever_export_test_{}_{}",
+            tag,
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// 导出落书库 Exports/：目录自动创建，UTF-8 内容一致
+    #[test]
+    fn export_lands_in_exports_with_content() {
+        let case = temp_case_dir("basic");
+        let lib = case.join("Read4Ever");
+
+        let out = export_text_to_library(&lib, "西游记-整理版.txt", "第一回", "UTF-8").unwrap();
+
+        assert_eq!(out, lib.join("Exports").join("西游记-整理版.txt"));
+        assert_eq!(fs::read_to_string(&out).unwrap(), "第一回");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// 重名沿用 unique_child 编号：已有同名导出落 name(1).ext，原导出不动
+    #[test]
+    fn export_conflict_gets_numbered_name() {
+        let case = temp_case_dir("conflict");
+        let lib = case.join("Read4Ever");
+
+        let first = export_text_to_library(&lib, "书.txt", "第一版", "UTF-8").unwrap();
+        let second = export_text_to_library(&lib, "书.txt", "第二版", "UTF-8").unwrap();
+
+        assert_eq!(first, lib.join("Exports").join("书.txt"));
+        assert_eq!(second, lib.join("Exports").join("书(1).txt"));
+        assert_eq!(fs::read_to_string(&first).unwrap(), "第一版");
+        assert_eq!(fs::read_to_string(&second).unwrap(), "第二版");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// 文件名非法（空/分隔符/穿越/控制字符语义的冒号）拒绝且不落任何目录
+    #[test]
+    fn export_rejects_invalid_names() {
+        let case = temp_case_dir("reject");
+        let lib = case.join("Read4Ever");
+
+        for bad in ["", "a/b.txt", "a\\b.txt", "带:冒号.txt", "..", "."] {
+            let err = export_text_to_library(&lib, bad, "内容", "UTF-8")
+                .expect_err(&format!("文件名 {:?} 应被拒绝", bad));
+            assert!(err.contains("不合法"), "文件名 {:?} 报错应说清原因: {}", bad, err);
+        }
+        assert!(!lib.join("Exports").exists(), "被拒绝的导出不得创建目录");
+        fs::remove_dir_all(&case).unwrap();
+    }
+
+    /// 编码参数真实生效：GB18030 落盘为 GB 字节（期望字面量由 iconv 独立生成）
+    #[test]
+    fn export_encodes_by_requested_encoding() {
+        let case = temp_case_dir("gb");
+        let lib = case.join("Read4Ever");
+
+        let out = export_text_to_library(&lib, "古文.txt", "第一回", "GB18030").unwrap();
+
+        assert_eq!(fs::read(&out).unwrap(), [0xB5, 0xDA, 0xD2, 0xBB, 0xBB, 0xD8]);
         fs::remove_dir_all(&case).unwrap();
     }
 }

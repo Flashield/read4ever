@@ -114,6 +114,8 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 
 **验证**：模拟器"文件"App 可见书库；AirDrop 投 txt 可见；另存为产物可达；SMB NAS 播放/seek（S6）；桌面 `tauri build` 产物不变。
 
+**落地记录（2026-11-29 票 19）**：Info.plist 补 `ITSAppUsesNonExemptEncryption=false`（plist lint 过）；文档类型不再动——票 15 已按拖入矩阵精确声明（txt/zip/epub/md/rbplugin），spike d UTType 过滤回归已过。移动端另存为按 S2 **兜底转正**落地：不调 dialog `save()`（插件源码核实 iOS 侧 `saveFileDialog` 起 `UIDocumentPickerViewController(.exportToService)`，面板不出现则 invoke 永不 resolve——「优先 save()」在实测平台上等价于挂死）；新命令 `export_text_file` 走纯函数核 `export_text_to_library`（与 `import_into_library` 并肩：`Exports/` 自动建目录、unique_child 重名编号、文件名拒绝空/分隔符/穿越、编码经 encode_text 落盘），返回库根相对存储令牌，桌面无书库显式报错；前端 `pickSaveAs` 按 `isMobile()` 分流，toast 文案「已导出到书库 Exports/，可在「文件」App 查看」。README 功能表补「移动端文件 App 集成与导出」行 + Mac 工作流段；验证：导出核 4 单测（落位/编号/非法名/GB18030 字节按 iconv 字面量）宿主全绿、cargo test 61 全绿、iOS 门禁 0 警告 0 错误、npm run build 绿、新增 `scripts/verify/verify_files_app_export.py` 13 项全绿（移动端：导出落 Exports/令牌可解析/内容与阅读区原文一致/重名编号/书库树 Exports 可见可达/点行打开；桌面：dialog 原路径 toast 不变/不写 Exports）+ 既有 9 验收脚本回归全绿。待模拟器人工复核：文件 App 可见书库、AirDrop 投 txt 可见、Exports 产物在文件 App 可达。
+
 ### Phase 5 — 真机、签名、生命周期硬化
 
 1. Xcode（`ios dev --open`）签名 Team = 个人 Apple ID（bundle id 不变；7 天过期/3 app 上限/无 iCloud）
@@ -137,9 +139,9 @@ Read4Ever 为 Tauri 2 桌面端中文电子书阅读器（READBOOK.HLP 复刻）
 ## 6. 验证与风险（spike）
 
 - **S1** picker 返回的 Caches 副本 Rust 可读性 → ~~2026-11-27 结论：不可验证（picker 目录导航失效）~~ → runtime 升级后 picker 已可用（见 §2），但票 14 已按**导入路线**落地，本 spike 原问题不再需要验证；`fileAccessMode` 一说作废维持
-- **S2** `save()` iOS 写回语义 → **2026-11-27 结论：系统面板不出现**，Phase 4 兜底转正（写 `Exports/` + 提示「文件 App 可见」）
+- **S2** `save()` iOS 写回语义 → **2026-11-27 结论：系统面板不出现**，Phase 4 兜底转正（写 `Exports/` + 提示「文件 App 可见」）→ **2026-11-29 票 19 落地**（插件源码核实：面板不出现时 iOS 侧 invoke 永不 resolve，`save()` 优先会挂死，故移动端不碰 save() 直接导出，桌面不变）
 - **S3** WKWebView 内 blob-URL 动态 `import()`（`.rbplugin` 加载器）→ **2026-11-27 晚模拟器实测通过**：markdown-viewer 经 picker 安装后 blob 加载成功、接管 `.md` 打开正常（改动收敛在 `src/plugins/loader.ts` 的预案不需要）；拖入 `.rbplugin` 安装另受 UTType 未声明所阻（见 §2 矩阵），归 4b 精确声明后接通
-- **S6 SMB 视频流式**：模拟器连真实 NAS 播放/seek，验证 WKWebView 媒体元素经 WKURLSchemeHandler 发起的 Range 请求得到 206/Content-Range 正确响应（注意 AVPlayer 的探测区间与 seek 任务取消语义）；降级预案：异常平台 `streamUrlFor` 返回 null 回退整读（受 1 GB 上限），大文件引导「缓存到本地」。桌面已实现零新增依赖
+- **S6 SMB 视频流式**：模拟器连真实 NAS 播放/seek，验证 WKWebView 媒体元素经 WKURLSchemeHandler 发起的 Range 请求得到 206/Content-Range 正确响应（注意 AVPlayer 的探测区间与 seek 任务取消语义）；降级预案：异常平台 `streamUrlFor` 返回 null 回退整读（受 1 GB 上限），大文件引导「缓存到本地」。桌面已实现零新增依赖。**2026-11-29 票 19 盘点**：协议语义已有单测矩阵（206/封顶/中段/后缀/416/404/zip 存储-压缩/SMB 分支）；serve_smb 每笔请求打 `[stream]` 观测日志（range/状态/用时，dev 终端可见）供 NAS 实测判读；降级链前端齐备（`streamFailed` 会话内回退整读 → 远程 >1GB 显式报错引导「缓存到本地」）——**代码侧无欠账，NAS 实测待模拟器人工复核**（步骤：SMB 面板连 NAS → 开大视频 → 终端看 `[stream]` 日志 206 与 Range 区间、拖进度条看 seek 区间命中）
 - 软风险：小屏键盘遮挡查找栏（visualViewport 兜底）、~~UTType 过滤器可能不生效（S1 连累无从验证）~~（2026-11-27 晚已回归：picker 过滤正常，spike d ✅；拖入侧按精确类型过滤见 §2 矩阵）、老设备大文本渲染、7 天重签节奏、**Intel 模拟器 26.3.1 偶发转场崩溃**（见 §2 毛刺备注，影响的是系统 App/picker 助手，暂未波及本应用）
 
 ## 7. 不改动清单（桌面回归保护）

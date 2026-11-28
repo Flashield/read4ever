@@ -23,6 +23,11 @@ export const api = {
     invoke<void>("save_text_file", { path, content, encoding }),
   editSave: (path: string, content: string, encoding: string) =>
     invoke<void>("edit_save", { path, content, encoding }),
+  /** 移动端另存为（票 19）：导出书库 Exports/（「文件」App 可见），重名自动
+     编号，返回存储路径令牌（库根相对，不透明）。iOS 系统保存面板不出现
+     （spec S2），移动端不走 dialog save() */
+  exportText: (name: string, content: string, encoding: string) =>
+    invoke<string>("export_text_file", { name, content, encoding }),
   reorder: (content: string) => invoke<string>("reorder", { content }),
   nextFile: (path: string, natural: boolean) =>
     invoke<string | null>("find_next", { path, natural }),
