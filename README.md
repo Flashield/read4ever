@@ -74,7 +74,7 @@ npm run ios:build     # iOS 打包（Intel Mac 上 archive 需先配签名团队
 npm run ios:open      # 用 Xcode 打开 iOS 工程
 ```
 
-Mac 工作流（iOS 移植）：只读代码/跑门禁在任意平台，**构建与模拟器必须 Mac**（Xcode + rustup `aarch64-apple-ios-sim` target）。模拟器验收要点：书库在「文件」App 可见可管理（UIFileSharingEnabled，含 `Inbox/` 导入与 `Exports/` 导出）；AirDrop 投 txt 弹「用 Read4Ever 打开」；SMB 视频连真实 NAS 播放/seek（终端观察 `[stream]` 日志的 206 响应与 Range 区间；流式异常时视频自动回退整读、超 1 GB 提示「缓存到本地」——降级链已内建）；主屏幕图标由 `ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon` 编译进包（票 20 前缺此设置桌面空白图标）。**gen/apple 的 Info.plist 由 project.yml `info.properties` 生成**：改 plist 键一律改 project.yml 再跑 xcodegen（目录里 `xcodegen` 即可），手改产物会被下次重生成冲掉。
+Mac 工作流（iOS 移植）：只读代码/跑门禁在任意平台，**构建与模拟器必须 Mac**（Xcode + rustup `aarch64-apple-ios-sim` target）。模拟器验收要点：书库在「文件」App 可见可管理（UIFileSharingEnabled，含 `Inbox/` 导入与 `Exports/` 导出）；AirDrop 投 txt 弹「用 Read4Ever 打开」；SMB 视频连真实 NAS 播放/seek（终端观察 `[stream]` 日志的 206 响应与 Range 区间；流式异常时视频自动回退整读、超 1 GB 提示「缓存到本地」——降级链已内建）；主屏幕图标由 `ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon` 编译进包（票 20 前缺此设置桌面空白图标）。**gen/apple 由 project.yml 生成（xcodegen）**：Info.plist 键、签名团队（`DEVELOPMENT_TEAM`）等一律改 project.yml 再跑 xcodegen（目录里 `xcodegen` 即可）——Xcode GUI 手改只落工作区产物，重生成即丢（Info.plist 的票 15/19 键与签名团队各实丢过一次）。模拟器开发 `npm run ios:dev`（自动起 vite、免签名焦虑——模拟器构建不强制签名）；出真机包 `npm run ios:build`（需上述签名团队已配）。
 
 ## 构建
 

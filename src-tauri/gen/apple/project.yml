@@ -107,6 +107,11 @@ targets:
         # 但缺本设置时 actool 不会把它编成应用图标（Info.plist 无 CFBundleIcons），
         # 桌面显示空白默认图标
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # 签名团队（票 20 追补）：此前只在 Xcode GUI 手选团队，写的是工作区 pbxproj——
+        # xcodegen 重生成即失（2026-11-29 实丢，archive 报 requires a development team，
+        # ios:dev/build 全挂）。唯一事实源放这里；换团队/重装证书时改这里再跑 xcodegen
+        DEVELOPMENT_TEAM: N7MTZ8SQ3X
+        CODE_SIGN_STYLE: Automatic
         VALID_ARCHS: arm64  x86_64 
         LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
         LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)

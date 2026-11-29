@@ -178,18 +178,18 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		"TEMP_72EA1799-359F-4ADC-9978-3E6D234EC89D" /* arm64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = arm64;
-			sourceTree = "<group>";
-		};
-		"TEMP_D2360636-8EC8-4039-9B94-5C8C4C016902" /* x86_64 */ = {
+		"TEMP_0151C795-358F-4367-BCC1-25669A0A64B2" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_09423BE3-DA4B-40CE-92C7-B55F5215C66B" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -224,6 +224,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					7FCACD8769F5D3AFF54BA974 = {
+						DevelopmentTeam = N7MTZ8SQ3X;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 5C1ED60A076EA2E488942C67 /* Build configuration list for PBXProject "Read4Ever" */;
@@ -304,6 +308,8 @@
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Read4Ever_iOS/Read4Ever_iOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = N7MTZ8SQ3X;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -337,6 +343,8 @@
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Read4Ever_iOS/Read4Ever_iOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = N7MTZ8SQ3X;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
