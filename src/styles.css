@@ -308,6 +308,15 @@ body {
   .reader-content {
     -webkit-touch-callout: none;
   }
+
+  /* 触屏控件字体继承 UI 栈（票 20 复检，模拟器 Safari 探针实证）：表单控件的 UA
+     系统字体栈在本 runtime 字体回退链损坏（与 emoji 全豆腐同根）——按钮/输入框里的
+     CJK（如 本地/远程）落到巨宽 advance 的豆腐块，视觉即「本地标签变宽挤压远程」。
+     继承 html/body 的跨平台栈后 CJK 走 PingFang 正常。不锁 body.emoji-fb——
+     emoji 特性检测有谎报前科，标签渲染不该押注在它身上；桌面不加此规则零变化 */
+  button, input, select, textarea {
+    font-family: inherit;
+  }
 }
 
 /* 轻提示 */
@@ -2313,13 +2322,39 @@ body.fs-immersive.show-bottom .plugin-bottombar {
 }
 
 /* 触屏（无 hover）：碰边「悬停」呼出不可用——插件工具栏保持常显可点、
-   菜单/工具栏/状态栏仍隐藏；热区改为「轻点边缘呼出」（fullscreen.ts 挂 tap 通道，
-   不再禁用——此前禁用导致沉浸全屏在触屏上没有任何出口，票 20） */
+   菜单/工具栏/状态栏仍隐藏；热区改为「轻点边缘呼出」（fullscreen.ts 挂 pointerdown 通道）。
+   热区加宽到指腹可点的条带（票 20 复检：8px/6px 边缘手指极难点中） */
 @media ((hover: none)) {
   body.fs-immersive .plugin-topbar,
   body.fs-immersive .plugin-bottombar {
     position: static;
     transform: none;
+  }
+
+  body.fs-immersive .fs-hotzone-top,
+  body.fs-immersive .fs-hotzone-bottom {
+    height: 28px;
+  }
+
+  body.fs-immersive .fs-hotzone-left,
+  body.fs-immersive .fs-hotzone-right {
+    width: 20px;
+  }
+
+  /* 触屏媒体视图：顶缘热区让位给常显插件条（28px 条带会拦掉 ⛶ 等按钮；
+     插件条被沉浸容器 z-300 罩住，热区 z-350 在容器外只能按 body 类让位）。
+     底缘热区保留——媒体坞 fixed z-400 自盖其与坞的重叠带，坞下方条带仍可呼出 */
+  body.plugin-view-open.fs-immersive .fs-hotzone-top {
+    pointer-events: none;
+  }
+
+  /* 已呼出的边让位：热区不再拦截其覆盖带上的点按（呼出栏的按钮可直接点，
+     点栏经 pointerdown 通道重设收回定时器，不会选中途被收走） */
+  body.fs-immersive.show-top .fs-hotzone-top,
+  body.fs-immersive.show-bottom .fs-hotzone-bottom,
+  body.fs-immersive.show-left .fs-hotzone-left,
+  body.fs-immersive.show-right .fs-hotzone-right {
+    pointer-events: none;
   }
 }
 

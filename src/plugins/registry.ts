@@ -283,6 +283,7 @@ export function closeView(id: string): void {
     curActiveViewId = "";
     document.getElementById("plugin-view-host")?.classList.add("hidden");
     document.getElementById("reader-content")?.classList.remove("hidden");
+    document.body.classList.remove("plugin-view-open");
     mediaDock.setActiveView("");
   }
   releaseAwake(`view:${id}`);
@@ -313,6 +314,7 @@ export function activateView(id: string): void {
   v.inst.setActive?.(true);
   document.getElementById("plugin-view-host")?.classList.remove("hidden");
   document.getElementById("reader-content")?.classList.add("hidden");
+  document.body.classList.add("plugin-view-open");
   mediaDock.setActiveView(id);
   app.updateUI();
 }
@@ -326,6 +328,7 @@ export function hideActiveView(): void {
   curActiveViewId = "";
   document.getElementById("plugin-view-host")?.classList.add("hidden");
   document.getElementById("reader-content")?.classList.remove("hidden");
+  document.body.classList.remove("plugin-view-open");
   mediaDock.setActiveView("");
   app.updateUI();
 }

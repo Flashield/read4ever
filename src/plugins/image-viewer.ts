@@ -1174,6 +1174,24 @@ class ImageView implements PluginViewInstance {
     else this.setAutoScroll(true);
   }
 
+  /** 宿主速度控制在图片视图激活时的落点（票 20 复检）：读写本插件的滚屏速度——
+   *  阅读菜单「加速/减速/滚屏速度…」与速度弹层此前只动文本 reader，图片滚屏毫无反应。
+   *  ±50 步进与菜单「滚屏速度」预设行（50–800）同一像素/秒口径 */
+  adjustSpeed(d: number): void {
+    this.setSpeedPx(scrollPxPerSec + d * 50);
+  }
+
+  setSpeedPx(px: number): void {
+    scrollPxPerSec = Math.min(2000, Math.max(20, Math.round(px)));
+    saveSetting("scrollPxPerSec", scrollPxPerSec);
+    this.syncButtons(); // 顶栏速度输入框与状态栏随之刷新
+    app.toast(`图片滚屏速度: ${scrollPxPerSec} 像素/秒`);
+  }
+
+  speedPx(): number {
+    return scrollPxPerSec;
+  }
+
   /** 宿主「上一个/下一个文件」入口：上一张/下一张（跨目录/压缩包接续由 advance/retreat 处理） */
   navFile(delta: number): void {
     if (delta > 0) void this.advance();

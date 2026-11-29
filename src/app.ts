@@ -841,6 +841,15 @@ function emitSpeedChanged(): void {
 }
 
 export function adjustSpeed(d: number): void {
+  // 插件视图激活时速度控制落点随视图（票 20 复检）：图片视图调它自己的滚屏速度，
+  // 此前只动文本 reader——用户在图片滚屏中用阅读菜单加速/减速毫无反应
+  const inst = plugins.activeInstance();
+  if (inst?.adjustSpeed) {
+    inst.adjustSpeed(d);
+    updateUI();
+    emitSpeedChanged();
+    return;
+  }
   reader.adjustSpeed(d);
   state.store.settings.scrollSpeed = reader.getSpeed();
   persist();
@@ -850,6 +859,13 @@ export function adjustSpeed(d: number): void {
 }
 
 export function setSpeed(px: number): void {
+  const inst = plugins.activeInstance();
+  if (inst?.setSpeedPx) {
+    inst.setSpeedPx(px);
+    updateUI();
+    emitSpeedChanged();
+    return;
+  }
   reader.setSpeed(px);
   state.store.settings.scrollSpeed = reader.getSpeed();
   persist();
@@ -863,6 +879,11 @@ export function showSpeedPicker(): void {
   const rect = document.getElementById("speed-label")?.getBoundingClientRect();
   const x = rect ? rect.left : window.innerWidth / 2 - 120;
   const y = rect ? rect.bottom + 4 : 60;
+
+  // 图片视图激活时弹层作用于图片滚屏速度（像素/秒同单位；票 20 复检），
+  // 无档位概念（档位是文本 reader 的），档位行换成图片的常用预设
+  const inst = plugins.activeInstance();
+  const imgSpeed = inst?.speedPx?.() ?? null;
 
   const row = document.createElement("div");
   row.className = "speed-picker";
@@ -893,9 +914,10 @@ export function showSpeedPicker(): void {
   });
 
   const sync = () => {
-    slider.value = String(reader.getSpeed());
-    val.textContent = `${reader.getSpeed()} 像素/秒`;
-    if (document.activeElement !== num) num.value = String(reader.getSpeed());
+    const cur = imgSpeed !== null ? (inst?.speedPx?.() ?? imgSpeed) : reader.getSpeed();
+    slider.value = String(cur);
+    val.textContent = `${cur} 像素/秒`;
+    if (document.activeElement !== num) num.value = String(cur);
   };
   sync();
   row.append(slider, val);
@@ -904,17 +926,26 @@ export function showSpeedPicker(): void {
   const onSpeedChanged = () => sync();
   document.addEventListener("rb-speed-changed", onSpeedChanged);
 
+  const presetRows: MenuItemDef[] =
+    imgSpeed !== null
+      ? [50, 100, 200, 400, 800].map((v) => ({
+          label: `${v} 像素/秒`,
+          checked: () => (inst?.speedPx?.() ?? 0) === v,
+          action: () => setSpeed(v),
+        }))
+      : [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+          label: `${n} 档 · ${n * 45} 像素/秒`,
+          checked: () => reader.getSpeed() === n * 45,
+          action: () => setSpeed(n * 45),
+        }));
+
   showDropdown(
     [
-      { label: "滚屏速度", disabled: true },
+      { label: imgSpeed !== null ? "图片滚屏速度" : "滚屏速度", disabled: true },
       { customEl: row },
       { customEl: numRow },
       { sep: true },
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
-        label: `${n} 档 · ${n * 45} 像素/秒`,
-        checked: () => reader.getSpeed() === n * 45,
-        action: () => setSpeed(n * 45),
-      })),
+      ...presetRows,
     ],
     x,
     y,

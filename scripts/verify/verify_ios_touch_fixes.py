@@ -166,6 +166,22 @@ with sync_playwright() as p:
           and page.evaluate("() => document.getElementById('menu-drawer').classList.contains('hidden')"),
           page.eval_on_selector(".imgv-strip", "e => e.className"))
 
+    # 抽屉「滚屏速度」行真实落值（票 20 复检：只点测过方向，速度行同样验证）
+    drawer_open(page, "插件")
+    check("T7b 点「400 像素/秒」行存在且可点", drawer_click_row(page, "400 像素/秒"))
+    page.wait_for_timeout(400)
+    check("T7c 图片滚屏速度落到顶栏输入框（400）",
+          page.eval_on_selector(".imgv-speed", "e => e.value") == "400",
+          page.eval_on_selector(".imgv-speed", "e => e.value"))
+
+    # 阅读菜单「加速」映射到图片滚屏速度（+50：400 → 450，票 20 复检）
+    drawer_open(page, "阅读")
+    check("T7d 阅读tab「加速」行可点", drawer_click_row(page, "加速"))
+    page.wait_for_timeout(400)
+    check("T7e 加速作用于图片滚屏速度（450）",
+          page.eval_on_selector(".imgv-speed", "e => e.value") == "450",
+          page.eval_on_selector(".imgv-speed", "e => e.value"))
+
     # ---------- ② 图片画面点按 = 播放/停止（双击缩放优先不触发） ----------
     r = page.eval_on_selector(
         ".imgv-stage",
@@ -229,9 +245,11 @@ with sync_playwright() as p:
     check("T17 媒体坞钉在底部（不在视频上方）",
           dock["top"] > dock["h"] / 2 and abs(dock["bottom"] - (dock["h"] - 24)) < 4, dock)
     hz = page.evaluate(
-        "() => getComputedStyle(document.querySelector('.fs-hotzone-top')).display"
+        """() => { const z = document.querySelector('.fs-hotzone-top');
+             return {display: getComputedStyle(z).display, h: z.offsetHeight}; }"""
     )
-    check("T18 触屏热区不再被禁用（display block）", hz == "block", hz)
+    check("T18 触屏热区不再被禁用且加宽到 28px（指腹可点）",
+          hz["display"] == "block" and hz["h"] == 28, hz)
     page.mouse.click(195, 3)  # 轻点顶缘
     page.wait_for_timeout(300)
     check("T19 热区轻点呼出顶栏（show-top + 顶条滑入）",
@@ -248,11 +266,35 @@ with sync_playwright() as p:
           not page.evaluate("() => document.body.classList.contains('fs-immersive')"))
 
     # ---------- ⑤ 文字视图沉浸触屏出口（此前零出口的陷阱场景） ----------
+    page.click('button[data-act="close"]')  # 关视频视图，回到文字（双击出口仅文字视图）
+    page.wait_for_timeout(400)
+    # 手势要求有打开的文件（gestureYields 让路口径）：塞一个真实 txt 并打开
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["双击.txt", "data:text/plain;base64," + base64.b64encode("双击退出全屏的测试文本。".encode()).decode()],
+    )
+    page.evaluate(DROP_JS, "双击.txt")
+    page.wait_for_timeout(600)
     drawer_open(page, "视图")
     check("T22 抽屉「全屏阅读」进入沉浸", drawer_click_row(page, "全屏阅读"))
     page.wait_for_timeout(600)
     check("T23 文字视图沉浸生效",
           page.evaluate("() => document.body.classList.contains('fs-immersive')"))
+    # 双击任意处退出（票 20 复检：边缘难点中，换不限位置的出口；文字视图专属）
+    rc = page.evaluate(
+        """() => { const b = document.getElementById('reader-content').getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }"""
+    )
+    tap(page, "#reader-content", rc["x"], rc["y"])
+    page.wait_for_timeout(120)
+    tap(page, "#reader-content", rc["x"], rc["y"])
+    page.wait_for_timeout(700)
+    check("T23b 双击退出沉浸（不限位置）",
+          not page.evaluate("() => document.body.classList.contains('fs-immersive')"))
+    # 重新进入走热区路径
+    drawer_open(page, "视图")
+    drawer_click_row(page, "全屏阅读")
+    page.wait_for_timeout(600)
     page.mouse.click(195, 3)  # 轻点顶缘（pointerdown 通道）
     page.wait_for_timeout(300)
     check("T24 热区轻点呼出顶栏（顶条滑入、汉堡可达）",

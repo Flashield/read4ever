@@ -35,6 +35,13 @@ export interface PluginViewInstance {
   navFile?(delta: number): void;
   /** 是否播放中（可选） */
   isPlaying?(): boolean;
+  /** 宿主「加速/减速」在插件视图激活时的落点（可选，票 20 复检）：
+   *  图片类 ± 本插件滚屏速度，使阅读菜单速度控制在图片滚屏中真实生效 */
+  adjustSpeed?(d: number): void;
+  /** 宿主速度弹层/速度标签设值落点（可选）：按插件速度单位（图片为像素/秒）设值 */
+  setSpeedPx?(px: number): void;
+  /** 插件当前速度值（可选，速度弹层显示与预设勾选用） */
+  speedPx?(): number;
 }
 
 /** 宿主滚屏能力（ctx.autoscroll）：绑定视图滚动容器即得与文本阅读一致的自动滚屏。

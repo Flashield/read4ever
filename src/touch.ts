@@ -14,11 +14,14 @@
 import { isOpen, hideDropdown } from "./dropdown";
 import * as reader from "./reader";
 import * as app from "./app";
+import * as fullscreen from "./fullscreen";
 
 const LONGPRESS_MS = 500;
 const MOVE_THRESHOLD = 10;
 const SWIPE_THRESHOLD = 60;
 const END_RATIO = 0.999; // 文末口径，与 reader.isAtEnd 一致
+const DOUBLE_TAP_MS = 350; // 双击判定窗（与图片双击缩放同值）
+const DOUBLE_TAP_PX = 30;
 
 let startX = 0;
 let startY = 0;
@@ -29,6 +32,9 @@ let suspended = false; // 本次触摸挂起过滚屏
 let navLocked = false; // 已触发横滑换文件
 let longFired = false; // 长按已处理（计时器已到点）
 let fingers = 0;
+let lastTapT = 0; // 上一次点按（双击判定，跨触摸序列）
+let lastTapX = 0;
+let lastTapY = 0;
 
 function cancelLongTimer(): void {
   if (longTimer) {
@@ -74,13 +80,26 @@ function fireLongPress(): void {
   app.showReaderContextMenu(startX, startY);
 }
 
-function handleTap(x: number): void {
+function handleTap(x: number, y: number): void {
   if (selectionNonEmpty()) return; // 点按塌陷选区是系统行为，勿抢
   if (isOpen()) {
     hideDropdown(); // 点按空白收菜单
     return;
   }
   if (gestureYields()) return;
+  // 双击退出沉浸全屏（票 20 复检：8px 边缘热区手指很难点中，换不限位置的出口；
+  // 仅文字视图——插件视图内双击归各自手势（图片双击缩放），媒体视图插件条常显自带 ⛶。
+  // 副作用：退出前那一下点按已按原语义开过一次滚屏，可接受）
+  const now = Date.now();
+  const isDouble =
+    lastTapT && now - lastTapT < DOUBLE_TAP_MS && Math.hypot(x - lastTapX, y - lastTapY) < DOUBLE_TAP_PX;
+  lastTapT = isDouble ? 0 : now;
+  lastTapX = x;
+  lastTapY = y;
+  if (isDouble && fullscreen.isImmersive()) {
+    void fullscreen.toggle();
+    return;
+  }
   const el = document.getElementById("reader-content");
   if (!el) return;
   const r = el.getBoundingClientRect();
@@ -97,6 +116,7 @@ function handleTap(x: number): void {
 function onTouchStart(e: TouchEvent): void {
   fingers++;
   if (fingers > 1) {
+    lastTapT = 0; // 捏合不成双击
     resetTracking(); // 捏合缩放交给系统
     return;
   }
@@ -150,7 +170,10 @@ function liftFinger(e: TouchEvent | null): void {
   if (isTap && selectionNonEmpty()) return; // 有选区：不拦原生点按塌陷选区
   if (navLocked || longFired || crossed || isTap) {
     e.preventDefault(); // 识别吃掉的手势不再合成鼠标事件（防误触穿到下拉/双击编辑）
-    if (isTap) handleTap(e.changedTouches[0].clientX);
+    if (isTap) {
+      const t = e.changedTouches[0];
+      handleTap(t.clientX, t.clientY);
+    }
   }
   resetTracking();
 }
