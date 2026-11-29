@@ -116,7 +116,15 @@ targets:
         LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
         LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
-        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+        # EXCLUDED_ARCHS[sdk=iphoneos*]=x86_64 收进 configs.release（2026-11-29 诊断）：cargo-mobile2
+        # 的 dev 流第二段 xcodebuild（"Archiving app…"）不传 destination，Xcode 26.3 在歧义中选中
+        # 设备侧，注入的 ARCHS=x86_64（Intel Mac 模拟器唯一架构）若被排除即空集——先炸脚本阶段的
+        # ${ARCHS:?}，脚本兜底后编译链接仍按空 ARCHS 走、产出无二进制的空壳 app，archive 必败、
+        # ios:dev 全断。debug 不排除后归档可带 x86_64 走通；release 保持排除，真机正式包永不混入
+        # x86_64 切片（ios:build 默认 aarch64，Xcode GUI 归档也走 release，均不受影响）。
+      configs:
+        release:
+          EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
       - framework: libapp.a
@@ -130,7 +138,13 @@ targets:
       - sdk: WebKit.framework
     preBuildScripts:
       - script: |
-          npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+          # Intel Mac 陷阱（2026-11-29 诊断）：cargo-mobile2 的 dev/build 在 Intel 上固定注入
+          # ARCHS=x86_64（Intel 模拟器唯一可用架构），其内部 archive 走 iphoneos 侧；若 ARCHS
+          # 被 EXCLUDED_ARCHS[sdk=iphoneos*] 排除成空集，Xcode 26.3 根本不导出 ARCHS 变量，
+          # :? 直接炸（"ARCHS: parameter null or not set"）。主修复=EXCLUDED_ARCHS 只留在
+          # configs.release（见下）；此处 :-x86_64 是最后防线——真走到空值时兜底的恰是该流
+          # 要的架构。ARCHS 有值时（aarch64 真机出包=arm64、模拟器=arm64/x86_64）行为不变。
+          npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:-x86_64}
         name: Build Rust Code
         basedOnDependencyAnalysis: false
         outputFiles:

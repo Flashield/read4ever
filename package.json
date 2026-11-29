@@ -13,6 +13,7 @@
     "check:terms": "node scripts/check-terms.mjs",
     "ios:dev": "tauri ios dev",
     "ios:build": "tauri ios build",
+    "ios:sim": "bash scripts/ios-sim.sh",
     "ios:open": "open src-tauri/gen/apple/Read4Ever.xcodeproj"
   },
   "dependencies": {
