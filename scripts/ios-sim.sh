@@ -54,6 +54,10 @@ MT=$(( $(date +%s) - $(stat -f %m "$APP/Read4Ever") ))
 echo "   ✓ $APP"
 
 echo "③ 前端灌装（npm run build → dist 灌进包内 assets）…"
+# 注意（2026-11-29 实证）：前端真正生效靠第①步 tauri 构建把 dist 烘焙进二进制
+# （generate_context! 编译期嵌入压缩资源，运行时不读包内 assets/ 文件——改文件+重装
+# 无效、index.html 探针注入不显示）。本步只刷新包内 assets/ 死副本供产物检查，
+# 且 cp -R 合并拷贝不清空、旧 hash js 会累积（无害）。改前端后必须重跑第①步。
 (cd "$REPO" && npm run build > /dev/null) && cp -R "$REPO/dist/" "$APP/assets/"
 echo "   ✓ assets 已更新"
 

@@ -268,13 +268,15 @@ with sync_playwright() as p:
     check("D17 桌面下拉仍含隐藏到托盘/退出", ("隐藏到托盘" in dtxt) and ("退出" in dtxt), dtxt[:120])
     page.context.close()
 
-    # ===== 接缝③：欢迎文案按平台 + 字体栈 -apple-system 兜底 =====
+    # ===== 接缝③：欢迎文案按平台 + 字体栈（2026-11-29 定案：阅读区栈禁 -apple-system/system-ui，
+    # 该 iOS 26.3.1 模拟器 runtime 下这俩关键字 CJK 回退坏死全豆腐；详见 verify_font_stacks.py） =====
     page = new_page(browser, 390, 844, MOBILE_UA)
     wtxt = page.inner_text(".welcome-screen")
     check("W1 移动欢迎文案无 Ctrl+O/拖拽", ("Ctrl+O" not in wtxt) and ("拖拽" not in wtxt), wtxt)
     check("W2 移动欢迎文案有触屏指引", ("☰" in wtxt) or ("文件" in wtxt), wtxt)
     rf = page.evaluate("() => getComputedStyle(document.getElementById('reader-content')).fontFamily")
-    check("F1 阅读区字体栈含 -apple-system 兜底", "-apple-system" in rf, rf)
+    check("F1 阅读区字体栈无毒令牌且以泛型兜底",
+          ("-apple-system" not in rf) and ("system-ui" not in rf) and ("serif" in rf), rf)
     bf = page.evaluate("() => getComputedStyle(document.body).fontFamily")
     check("F2 移动 UI 字体栈含 -apple-system", "-apple-system" in bf, bf)
     page.context.close()
@@ -285,7 +287,8 @@ with sync_playwright() as p:
     bf = page.evaluate("() => getComputedStyle(document.body).fontFamily")
     check("F3 桌面 UI 字体栈不变（无 -apple-system）", "-apple-system" not in bf, bf)
     rf = page.evaluate("() => getComputedStyle(document.getElementById('reader-content')).fontFamily")
-    check("F4 桌面阅读区字体栈含兜底（桌面平台早命中命名字体、零变化）", "-apple-system" in rf, rf)
+    check("F4 桌面阅读区字体栈无毒令牌且以泛型兜底",
+          ("-apple-system" not in rf) and ("system-ui" not in rf) and ("serif" in rf), rf)
     page.context.close()
 
     browser.close()
