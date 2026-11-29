@@ -206,11 +206,11 @@ function appendDrawerRow(body: HTMLElement, item: MenuItemDef): void {
   body.appendChild(row);
 }
 
-function renderDrawerBody(): void {
-  const body = document.getElementById("drawer-body");
-  if (!body || !drawerTab) return;
-  body.innerHTML = "";
-  for (const item of filterDrawerItems(MENUS[drawerTab](), isMobile())) {
+/** 递归平铺抽屉条目（票 20）：子菜单渲染为组标题 + 子条目，任意层级展开。
+ *  此前只平铺一级——插件菜单里带二级子菜单的条目（图片查看的滚动方向/幻灯间隔/滚屏速度、
+ *  视频查看的默认倍速/播放窗口）被渲染成无动作死行，点了只关抽屉什么都不发生。 */
+function appendDrawerRows(body: HTMLElement, items: MenuItemDef[], depth: number): void {
+  for (const item of items) {
     if (item.sep) {
       const sep = document.createElement("div");
       sep.className = "dropdown-sep";
@@ -218,16 +218,22 @@ function renderDrawerBody(): void {
       continue;
     }
     if (item.children) {
-      // 子菜单（插件菜单）：触屏无悬停，平铺为组标题 + 子条目
       const head = document.createElement("div");
-      head.className = "drawer-subhead";
+      head.className = "drawer-subhead" + (depth > 0 ? " sub" : "");
       head.textContent = item.label ?? "";
       body.appendChild(head);
-      for (const child of item.children()) appendDrawerRow(body, child);
+      appendDrawerRows(body, item.children(), depth + 1);
       continue;
     }
     appendDrawerRow(body, item);
   }
+}
+
+function renderDrawerBody(): void {
+  const body = document.getElementById("drawer-body");
+  if (!body || !drawerTab) return;
+  body.innerHTML = "";
+  appendDrawerRows(body, filterDrawerItems(MENUS[drawerTab](), isMobile()), 0);
 }
 
 function renderDrawerTabs(): void {

@@ -28,6 +28,12 @@ html, body {
   background: var(--ui-bg);
   color: var(--ui-text);
   user-select: none;
+  /* 禁 WebKit 文本自动放大（iOS 移植票 20）：WKWebView 的 text autosizing 按"块"启发式
+     把树/列表等长文本块放大 1.2–1.5 倍（标题/按钮不动），SMB 树展开后标签行文字随之
+     失真（flex-basis 0 的按钮被撑得不等宽）。100% = 保持作者字号；桌面无此机制零影响。
+     不用 none——那是连用户缩放后的重排调整一并禁掉，语义过宽 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -825,6 +831,7 @@ body.folder-open #media-dock {
 
 .lp-tab {
   flex: 1;
+  min-width: 0; /* 纵深防御：即便文本被异常放大也不允许内容宽撕开 flex 均分（票 20 本地/远程标签） */
   padding: 6px 0 5px;
   background: transparent;
   border: none;
@@ -2305,18 +2312,14 @@ body.fs-immersive.show-bottom .plugin-bottombar {
   transform: none;
 }
 
-/* 触屏（无 hover）：碰边呼出不可用，插件工具栏保持常显可点（等同旧触屏沉浸行为）；
-   菜单/工具栏/状态栏仍隐藏 */
+/* 触屏（无 hover）：碰边「悬停」呼出不可用——插件工具栏保持常显可点、
+   菜单/工具栏/状态栏仍隐藏；热区改为「轻点边缘呼出」（fullscreen.ts 挂 tap 通道，
+   不再禁用——此前禁用导致沉浸全屏在触屏上没有任何出口，票 20） */
 @media ((hover: none)) {
   body.fs-immersive .plugin-topbar,
   body.fs-immersive .plugin-bottombar {
     position: static;
     transform: none;
-  }
-
-  /* 触屏无碰边呼出：热区会吞掉边缘点击，禁用 */
-  body.fs-immersive .fs-hotzone {
-    display: none;
   }
 }
 
@@ -2463,9 +2466,11 @@ body.fs-immersive #media-dock {
 body.fs-immersive.show-bottom #media-dock {
   transform: none;
 }
+/* 触屏（无 hover）无「呼出后露出」概念：保留基础规则的 fixed 吸附，仅去掉滑出位移——
+   媒体坞常显钉在状态栏槽上方。此前整体改 static 后坞排到被滑走的工具栏/标签栏之后，
+   渲染在顶部盖在视频画面上（票 20 进度条跑到视频上方） */
 @media ((hover: none)) {
   body.fs-immersive #media-dock {
-    position: static;
     transform: none;
   }
 }
@@ -2945,6 +2950,11 @@ body.platform-touch .panel-left .panel-resize.at-right {
     padding: 10px 18px 2px;
     font-size: 12px;
     color: #888;
+  }
+
+  /* 二级组标题（递归平铺的子子菜单，如 图片查看→滚动方向）：缩进区分层级（票 20） */
+  .drawer-subhead.sub {
+    padding-left: 32px;
   }
 
   /* 工具栏精简：桌面专属（置顶/托盘）与窄屏无用（双页）与抽屉可达的次要入口隐藏，

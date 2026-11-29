@@ -738,6 +738,8 @@ class ImageView implements PluginViewInstance {
   private lastTapT = 0;
   private lastTapX = 0;
   private lastTapY = 0;
+  /** 单击点按播放的延时器：等 350ms 双击判定窗过期才触发（票 20），双击成立时撤销 */
+  private tapToggleTimer = 0;
 
   private suspendScrollForGesture(): void {
     if (this.scrollOn) {
@@ -758,9 +760,18 @@ class ImageView implements PluginViewInstance {
     this.zoomAt(1, px, py);
   }
 
+  /** 撤销待触发的单击点按播放（双击成立/捏合开始/视图关闭时） */
+  private cancelTapToggle(): void {
+    if (this.tapToggleTimer) {
+      window.clearTimeout(this.tapToggleTimer);
+      this.tapToggleTimer = 0;
+    }
+  }
+
   private initTouchGestures(stage: HTMLElement): void {
     stage.addEventListener("touchstart", (e) => {
       if (e.touches.length === 2) {
+        this.cancelTapToggle(); // 双指落下：待触发的单击播放不成立
         const a = e.touches[0];
         const b = e.touches[1];
         this.pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -816,6 +827,7 @@ class ImageView implements PluginViewInstance {
             Math.hypot(t.clientX - this.lastTapX, t.clientY - this.lastTapY) < 30) {
           this.lastTapT = 0;
           this.tapValid = false;
+          this.cancelTapToggle(); // 双击成立：单击播放不触发
           this.suspendScrollForGesture();
           const rect = stage.getBoundingClientRect();
           this.doubleTapZoom(t.clientX - rect.left, t.clientY - rect.top);
@@ -824,6 +836,13 @@ class ImageView implements PluginViewInstance {
           this.lastTapT = now;
           this.lastTapX = t.clientX;
           this.lastTapY = t.clientY;
+          // 单击：双击判定窗（350ms）过后无第二次点按 → 播放/停止（票 20，
+          // 与阅读区中央点按同语义，走宿主入口联动统一生效）
+          this.cancelTapToggle();
+          this.tapToggleTimer = window.setTimeout(() => {
+            this.tapToggleTimer = 0;
+            if (this.ctx) this.ctx.togglePlayback();
+          }, 350);
         }
       }
     }, { passive: false });
@@ -1349,6 +1368,7 @@ class ImageView implements PluginViewInstance {
   deactivate(): void {
     window.removeEventListener("resize", this.onResizeHandler);
     this.stopPlayback(); // 停止播放（幻灯定时器/滚屏 raf 全清）并释放常亮
+    this.cancelTapToggle(); // 待触发的单击播放一并不成立
     this.layoutRetry = 0;
     for (const u of this.urlCache.values()) URL.revokeObjectURL(u);
     this.urlCache.clear();

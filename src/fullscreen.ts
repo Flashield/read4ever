@@ -13,6 +13,7 @@ const BORDERLESS_CLS = "borderless"; // 无边框专属样式钩子（如隐藏�
 const EDGES = ["top", "bottom", "left", "right"] as const;
 const HIDE_DELAY = 300;   // 鼠标离开后收回延时（毫秒）
 const HOLD_DELAY = 1000;  // 悬停下拉时已展示边的保持延时（毫秒）
+const TOUCH_HIDE_DELAY = 2500; // 触屏轻点呼出后的自动收回延时（无 mouseout 可依，放宽到可从容点选）
 
 type Edge = (typeof EDGES)[number];
 
@@ -293,18 +294,35 @@ export function setPlaybackOnTop(on: boolean): void {
 export function initFullscreen(): void {
   initBorderlessDrag(); // 无边框期间阅读区中央拖动移窗
 
-  // 四边热区（CSS 控制仅沉浸时显示）
+  // 四边热区（CSS 控制仅沉浸时显示；触屏通道见下方 pointerdown）
   for (const edge of EDGES) {
     const z = document.createElement("div");
     z.className = "fs-hotzone fs-hotzone-" + edge;
     document.body.appendChild(z);
   }
 
+  // 触屏通道：轻点边缘呼出该边（票 20）——触屏无 mouseover，此前热区被 CSS 禁用，
+  // 沉浸全屏没有任何出口。pointerdown 而非 click：命中测试先于呼出滑入动画，
+  // click 会输给正在滑入、盖过热区的栏（实测竞态）。点按已呼出的栏（含其按钮）同样
+  // 命中 edgeOf → 重设收回定时器，选按钮期间不会被收走。桌面保持纯 hover 语义。
+  document.addEventListener("pointerdown", (e) => {
+    if (!isImmersive()) return;
+    if (window.matchMedia("(hover: none)").matches === false) return;
+    const edge = edgeOf(e.target as HTMLElement);
+    if (!edge) return;
+    showEdge(edge);
+    window.clearTimeout(hideTimers[edge]);
+    hideTimers[edge] = window.setTimeout(() => clearEdge(edge), TOUCH_HIDE_DELAY);
+  });
+
   // 碰边呼出 / 离开延时收回：mouseover 冒泡 + closest 命中集合；
   // mouseout 用 relatedTarget 判重，仍在同边集合内不动作；
-  // 下拉可锚定在屏幕任意位置，悬停其中保持已展示边，不新增
+  // 下拉可锚定在屏幕任意位置，悬停其中保持已展示边，不新增。
+  // 触屏（hover: none）整段沉默：呼出走上方 pointerdown 通道，
+  // 且 hover 的 showEdge 只清不设定时器，会吞掉触屏通道的自动收回
   document.addEventListener("mouseover", (e) => {
     if (!isImmersive()) return;
+    if (window.matchMedia("(hover: none)").matches) return;
     const t = e.target as HTMLElement;
     const edge = edgeOf(t);
     if (edge) {
@@ -320,6 +338,7 @@ export function initFullscreen(): void {
   });
   document.addEventListener("mouseout", (e) => {
     if (!isImmersive()) return;
+    if (window.matchMedia("(hover: none)").matches) return;
     const t = e.target as HTMLElement;
     const to = e.relatedTarget as HTMLElement | null;
 

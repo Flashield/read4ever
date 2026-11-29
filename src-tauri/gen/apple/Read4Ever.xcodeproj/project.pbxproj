@@ -26,6 +26,7 @@
 		078E7AF954A327D8C5A73CF6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1016D75C8DB9BCABAF2C9031 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
 		39EE8AFCFC143DD4C59CF4EF /* commands.rs */ = {isa = PBXFileReference; path = commands.rs; sourceTree = "<group>"; };
+		3A737E5C186F0CBFD912D41F /* pathmap.rs */ = {isa = PBXFileReference; path = pathmap.rs; sourceTree = "<group>"; };
 		3FB53C4D456C46240B9EAD6D /* smb.rs */ = {isa = PBXFileReference; path = smb.rs; sourceTree = "<group>"; };
 		417F1DF289B773079D3D318C /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		41B8E87F1C4ECD11499E2441 /* Read4Ever_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Read4Ever_iOS.entitlements; sourceTree = "<group>"; };
@@ -37,6 +38,7 @@
 		535122F8891462E31CB7C5CF /* wake.rs */ = {isa = PBXFileReference; path = wake.rs; sourceTree = "<group>"; };
 		5DA7308B6519FB4DA0B7F6C4 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		61065A87327B386B178D21B7 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		71A064F267611AF4AA3B098E /* inplace.rs */ = {isa = PBXFileReference; path = inplace.rs; sourceTree = "<group>"; };
 		7FA0F8396103E35C941A9769 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		84C8A571D07EA486F853DBEA /* zipfile.rs */ = {isa = PBXFileReference; path = zipfile.rs; sourceTree = "<group>"; };
 		9171A3A8E402060D75E1B7E4 /* Read4Ever_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Read4Ever_iOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -93,9 +95,11 @@
 			children = (
 				39EE8AFCFC143DD4C59CF4EF /* commands.rs */,
 				C36FA28922EA2E3DC2C3823F /* encoding.rs */,
+				71A064F267611AF4AA3B098E /* inplace.rs */,
 				F9E55B2559AB2D3AA9296E64 /* lib.rs */,
 				1016D75C8DB9BCABAF2C9031 /* main.rs */,
 				9A3D8B7B3AEB2AD48277EF16 /* natural.rs */,
+				3A737E5C186F0CBFD912D41F /* pathmap.rs */,
 				AD2765A69031FEBCEB8B8170 /* plugin_pkg.rs */,
 				4D64F4F2243B58DA7A82CF77 /* reorder.rs */,
 				4716190B5631CB95713D6D8B /* seqfile.rs */,
@@ -172,6 +176,20 @@
 				9171A3A8E402060D75E1B7E4 /* Read4Ever_iOS.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		"TEMP_72EA1799-359F-4ADC-9978-3E6D234EC89D" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
+		"TEMP_D2360636-8EC8-4039-9B94-5C8C4C016902" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -284,6 +302,7 @@
 					arm64,
 					x86_64,
 				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Read4Ever_iOS/Read4Ever_iOS.entitlements;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
@@ -295,7 +314,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhuangbin.read4ever;
-				PRODUCT_NAME = "Read4Ever";
+				PRODUCT_NAME = Read4Ever;
 				VALID_ARCHS = "arm64  x86_64";
 			};
 			name = debug;
@@ -316,6 +335,7 @@
 					arm64,
 					x86_64,
 				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Read4Ever_iOS/Read4Ever_iOS.entitlements;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
@@ -327,7 +347,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.zhuangbin.read4ever;
-				PRODUCT_NAME = "Read4Ever";
+				PRODUCT_NAME = Read4Ever;
 				VALID_ARCHS = "arm64  x86_64";
 			};
 			name = release;

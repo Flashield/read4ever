@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""iOS 触屏修复批（票 20）—— 浏览器验收。用法：先起**全新**的 dev 服务器（见 README），
+再 `uv run --with playwright python3 -I scripts/verify/verify_ios_touch_fixes.py`。全部 PASS 退出码 0。
+
+覆盖：①抽屉子菜单递归平铺（二级项如「滚动方向」此前是无动作死行，点了只关抽屉）；
+②视频/图片媒体画面点按=播放/停止（触屏；图片保留双击缩放优先）；
+③触屏沉浸全屏：热区轻点呼出+自动收回（此前触屏热区被禁、文字视图零出口）、
+媒体坞保持底部吸附（此前 static 排到视频上方）；④桌面回归守卫（热区仍纯 hover 语义）。
+"""
+import base64
+import sys
+from playwright.sync_api import sync_playwright
+
+URL = "http://localhost:1420"
+MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+ZIP_IMG = "C:\\demo\\西游记合集.zip::插画/插图01.png"
+
+results = []
+
+
+def check(name, cond, detail=""):
+    results.append(bool(cond))
+    print(("PASS  " if cond else "FAIL  ") + name + ("" if cond else f"   -> {detail!r}"))
+
+
+TOUCH_JS = """
+(args) => {
+  const el = document.querySelector(args.sel);
+  if (!el) return "no-el";
+  const touches = args.pts.map(([x, y], i) =>
+    new Touch({ identifier: args.base + i, target: el, clientX: x, clientY: y }));
+  const empty = args.type === "end" || args.type === "cancel";
+  el.dispatchEvent(new TouchEvent("touch" + args.type, {
+    bubbles: true, cancelable: true,
+    touches: empty ? [] : touches,
+    targetTouches: empty ? [] : touches,
+    changedTouches: touches,
+  }));
+  return "ok";
+}
+"""
+
+DROP_JS = """
+(name) => {
+  const dt = new DataTransfer();
+  dt.items.add(new File(["x"], name));
+  const opts = { bubbles: true, cancelable: true, dataTransfer: dt };
+  document.dispatchEvent(new DragEvent("dragenter", opts));
+  document.dispatchEvent(new DragEvent("dragover", opts));
+  document.dispatchEvent(new DragEvent("drop", opts));
+}
+"""
+
+
+def tap(page, sel, x, y):
+    touch(page, sel, "start", [[x, y]])
+    touch(page, sel, "end", [[x, y]])
+
+
+def touch(page, sel, type_, pts, base=0):
+    return page.evaluate(TOUCH_JS, {"sel": sel, "type": type_, "pts": pts, "base": base})
+
+
+def mobile_page(browser):
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844}, user_agent=MOBILE_UA,
+        has_touch=True, is_mobile=True,
+    )
+    page = ctx.new_page()
+    page.set_default_timeout(8000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(URL)
+    page.wait_for_selector("#btn-open")
+    page.wait_for_timeout(1500)
+    return page, errors
+
+
+def drawer_open(page, tab_text):
+    page.click("#btn-hamburger")
+    page.wait_for_selector("#menu-drawer:not(.hidden)")
+    page.evaluate(
+        """(t) => {
+            const tabs = [...document.querySelectorAll('.drawer-tab')];
+            const el = tabs.find(x => x.textContent.includes(t));
+            if (el) el.click();
+        }""",
+        tab_text,
+    )
+    page.wait_for_timeout(200)
+
+
+def drawer_rows(page):
+    return page.evaluate(
+        """() => [...document.querySelectorAll('#drawer-body .drawer-subhead, #drawer-body .dropdown-item')]
+            .map(el => ({cls: el.className, text: el.textContent.trim()}))"""
+    )
+
+
+def drawer_texts(page):
+    """行文本（剥 ✓ 前缀，便于断言条目存在性）"""
+    return [r["text"].replace("✓ ", "") for r in drawer_rows(page)]
+
+
+def drawer_click_row(page, text):
+    return page.evaluate(
+        """(t) => {
+            const rows = [...document.querySelectorAll('#drawer-body .dropdown-item')];
+            const r = rows.find(x => x.textContent.trim() === t || x.textContent.trim() === '✓ ' + t);
+            if (!r) return false;
+            r.click();
+            return true;
+        }""",
+        text,
+    )
+
+
+def status_display(page):
+    return page.evaluate("() => document.getElementById('status-display')?.textContent ?? ''")
+
+
+VIDEO_B64 = base64.b64encode(open("/tmp/r4e-fixtures/tap.webm", "rb").read()).decode()
+
+with sync_playwright() as p:
+    # 合成的 TouchEvent 非可信事件，视频 play() 需放开自动播放策略才能出播放态
+    browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+
+    # ================================================================
+    # 上下文：iPhone 竖屏（移动布局 + 触屏，hover:none 媒体查询生效）
+    # ================================================================
+    page, errors = mobile_page(browser)
+
+    # ---------- ① 抽屉子菜单递归平铺 + 图片滚屏方向真实生效 ----------
+    PNG_B64 = (
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAF0lEQVR4nGP8z8DwnwEPYMInOX"
+        "wUAAD2zwxhNze/ugAAAABJRU5ErkJggg=="
+    )
+    page.evaluate("([n, d]) => window.__RB_MOCK_SETFILE__(n, d)", ["插画.png", PNG_B64])
+    page.evaluate(DROP_JS, "插画.png")
+    page.wait_for_selector(".imgv-stage")
+    page.wait_for_timeout(600)
+    check("T1 打开图片：默认方向从上向下（dir-down）",
+          page.eval_on_selector(".imgv-strip", "e => e.className") == "imgv-strip dir-down",
+          page.eval_on_selector(".imgv-strip", "e => e.className"))
+
+    drawer_open(page, "插件")
+    rows = drawer_rows(page)
+    texts = drawer_texts(page)
+    check("T2 「滚动方向」渲染为组标题（递归平铺，非死行）",
+          any(r["cls"] == "drawer-subhead sub" and r["text"] == "滚动方向" for r in rows),
+          texts)
+    check("T3 二级子条目齐（从上向下/从左至右/从右至左）",
+          all(t in texts for t in ("从上向下", "从左至右", "从右至左")), texts)
+    check("T4 其余二级组齐（幻灯间隔/滚屏速度/默认倍速/播放窗口）",
+          all(t in texts for t in ("幻灯间隔", "滚屏速度", "默认倍速", "播放窗口")), texts)
+    check("T5 二级子条目值齐（10 秒/400 像素/秒）",
+          all(t in texts for t in ("10 秒", "400 像素/秒")), texts)
+
+    check("T6 点「从左至右」行存在且可点", drawer_click_row(page, "从左至右"))
+    page.wait_for_timeout(500)
+    check("T7 动作真实生效：胶片带切 dir-ltr + 抽屉已收",
+          page.eval_on_selector(".imgv-strip", "e => e.className") == "imgv-strip dir-ltr"
+          and page.evaluate("() => document.getElementById('menu-drawer').classList.contains('hidden')"),
+          page.eval_on_selector(".imgv-strip", "e => e.className"))
+
+    # ---------- ② 图片画面点按 = 播放/停止（双击缩放优先不触发） ----------
+    r = page.eval_on_selector(
+        ".imgv-stage",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    check("T8 初始未播放（状态栏=查看图片）", status_display(page) == "查看图片", status_display(page))
+    tap(page, ".imgv-stage", r["x"], r["y"])
+    page.wait_for_timeout(600)  # 350ms 双击判定窗 + 状态同步
+    check("T9 单击后开始播放（滚屏·从左至右）",
+          "滚屏" in status_display(page), status_display(page))
+    tap(page, ".imgv-stage", r["x"], r["y"])
+    page.wait_for_timeout(600)
+    check("T10 再单击停止（查看图片）", status_display(page) == "查看图片", status_display(page))
+    # 双击：第一次点按的播放延时被撤销，只缩放
+    tap(page, ".imgv-stage", r["x"], r["y"])
+    page.wait_for_timeout(120)
+    tap(page, ".imgv-stage", r["x"], r["y"])
+    page.wait_for_timeout(600)
+    check("T11 双击不触发播放（缩放优先，仍=查看图片）",
+          status_display(page) == "查看图片", status_display(page))
+
+    # ---------- ③ 视频画面点按 = 播放/暂停 ----------
+    page.click('button[data-act="close"]')  # 关图片视图回文本
+    page.wait_for_timeout(300)
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)", ["点按.webm", "data:video/webm;base64," + VIDEO_B64]
+    )
+    page.evaluate(DROP_JS, "点按.webm")
+    page.wait_for_selector(".vv-stage")
+    page.wait_for_timeout(1500)  # 等元数据 + 自动播放
+    playing = lambda: page.eval_on_selector(
+        'button[data-act="play"]', "e => e.textContent"
+    )
+    check("T12 打开视频自动播放（⏸）", playing() == "⏸", playing())
+    rv = page.eval_on_selector(
+        ".vv-stage",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    tap(page, ".vv-stage", rv["x"], rv["y"])
+    page.wait_for_timeout(400)
+    check("T13 点按画面暂停（▶）", playing() == "▶", playing())
+    tap(page, ".vv-stage", rv["x"], rv["y"])
+    page.wait_for_timeout(400)
+    check("T14 再点按继续（⏸）", playing() == "⏸", playing())
+
+    # ---------- ④ 触屏沉浸：媒体坞钉底 + 热区轻点呼出 ----------
+    page.click('button[data-act="fs"]')
+    page.wait_for_timeout(600)
+    check("T15 视频视图进入沉浸（fs-immersive）",
+          page.evaluate("() => document.body.classList.contains('fs-immersive')"))
+    dock = page.evaluate(
+        """() => { const d = document.getElementById('media-dock');
+             const c = getComputedStyle(d); const b = d.getBoundingClientRect();
+             return {pos: c.position, top: b.y, bottom: b.bottom, h: innerHeight,
+                     hidden: d.classList.contains('hidden')}; }"""
+    )
+    check("T16 媒体坞触屏沉浸下保持 fixed 吸附（不再 static）",
+          dock["pos"] == "fixed" and not dock["hidden"], dock)
+    check("T17 媒体坞钉在底部（不在视频上方）",
+          dock["top"] > dock["h"] / 2 and abs(dock["bottom"] - (dock["h"] - 24)) < 4, dock)
+    hz = page.evaluate(
+        "() => getComputedStyle(document.querySelector('.fs-hotzone-top')).display"
+    )
+    check("T18 触屏热区不再被禁用（display block）", hz == "block", hz)
+    page.mouse.click(195, 3)  # 轻点顶缘
+    page.wait_for_timeout(300)
+    check("T19 热区轻点呼出顶栏（show-top + 顶条滑入）",
+          page.evaluate("() => document.body.classList.contains('show-top')")
+          and page.evaluate(
+              "() => getComputedStyle(document.getElementById('mobile-topbar')).transform"
+          ) in ("none", "matrix(1, 0, 0, 1, 0, 0)"))
+    page.wait_for_timeout(2800)  # TOUCH_HIDE_DELAY 2500 + 余量
+    check("T20 呼出后自动收回（show-top 清除）",
+          not page.evaluate("() => document.body.classList.contains('show-top')"))
+    page.click('button[data-act="fs"]')  # ⛶ 仍在（触屏插件条常显）
+    page.wait_for_timeout(500)
+    check("T21 插件条 ⛶ 退出沉浸",
+          not page.evaluate("() => document.body.classList.contains('fs-immersive')"))
+
+    # ---------- ⑤ 文字视图沉浸触屏出口（此前零出口的陷阱场景） ----------
+    drawer_open(page, "视图")
+    check("T22 抽屉「全屏阅读」进入沉浸", drawer_click_row(page, "全屏阅读"))
+    page.wait_for_timeout(600)
+    check("T23 文字视图沉浸生效",
+          page.evaluate("() => document.body.classList.contains('fs-immersive')"))
+    page.mouse.click(195, 3)  # 轻点顶缘（pointerdown 通道）
+    page.wait_for_timeout(300)
+    check("T24 热区轻点呼出顶栏（顶条滑入、汉堡可达）",
+          page.evaluate("() => document.body.classList.contains('show-top')")
+          and page.evaluate(
+              "() => getComputedStyle(document.getElementById('mobile-topbar')).transform"
+          ) in ("none", "matrix(1, 0, 0, 1, 0, 0)"))
+    page.click("#btn-hamburger")
+    page.wait_for_selector("#menu-drawer:not(.hidden)")
+    check("T25 抽屉「全屏阅读」退出沉浸", drawer_click_row(page, "全屏阅读"))
+    page.wait_for_timeout(600)
+    check("T26 沉浸已退出（抽屉行点击即收）",
+          not page.evaluate("() => document.body.classList.contains('fs-immersive')")
+          and page.evaluate("() => document.getElementById('menu-drawer').classList.contains('hidden')"))
+
+    check("T27 移动上下文零页面错误", not errors, errors)
+
+    # ================================================================
+    # 桌面回归守卫：热区保持纯 hover 语义，click 通道不生效
+    # ================================================================
+    ctx2 = browser.new_context(viewport={"width": 1000, "height": 700})
+    page2 = ctx2.new_page()
+    page2.set_default_timeout(8000)
+    page2.goto(URL)
+    page2.wait_for_selector("#btn-open")
+    page2.wait_for_timeout(1200)
+    page2.keyboard.press("F11")
+    page2.wait_for_timeout(400)
+    check("D1 桌面进入沉浸", page2.evaluate("() => document.body.classList.contains('fs-immersive')"))
+    page2.mouse.move(500, 3)  # 鼠标碰顶边
+    page2.wait_for_timeout(300)
+    check("D2 桌面 hover 呼出仍工作",
+          page2.evaluate("() => document.body.classList.contains('show-top')"))
+    page2.mouse.move(500, 350)  # 移开
+    page2.wait_for_timeout(800)
+    check("D3 桌面移开自动收回（HIDE_DELAY 语义未变）",
+          not page2.evaluate("() => document.body.classList.contains('show-top')"))
+    page2.keyboard.press("Escape")
+    page2.wait_for_timeout(400)
+    check("D4 Esc 退出沉浸",
+          not page2.evaluate("() => document.body.classList.contains('fs-immersive')"))
+
+    browser.close()
+
+n_pass = sum(results)
+print(f"\n{n_pass}/{len(results)} PASS")
+sys.exit(0 if n_pass == len(results) else 1)

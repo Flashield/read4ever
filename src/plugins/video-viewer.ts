@@ -16,6 +16,7 @@ import * as app from "../app";
 import { toggle as fsToggle } from "../fullscreen";
 import * as mediaDock from "../mediaDock";
 import { showDropdown } from "../dropdown";
+import { isTouch } from "../platform";
 import * as windowFit from "../windowfit";
 import { activeViewId, instanceOf, pluginSetting, setPluginSetting } from "./registry";
 import type { MenuItemDef } from "../dropdown";
@@ -600,7 +601,40 @@ class VideoView implements PluginViewInstance {
     });
 
     window.addEventListener("keydown", this.onKey);
+    this.initStageTap();
     this.syncWinScaleUI();
+  }
+
+  /* ========== 触屏：点按画面 = 播放/暂停（票 20，与阅读区中央点按同语义） ========== */
+
+  /** 仅触屏挂载；位移阈值让路系统手势，≥500ms 长按不触发（无对应语义，防误触）。
+   *  走 ctx.togglePlayback 宿主入口：暂停/继续与托盘、无边框联动统一生效 */
+  private initStageTap(): void {
+    if (!isTouch()) return;
+    const stage = this.q<HTMLElement>(".vv-stage");
+    if (!stage) return;
+    let sx = 0;
+    let sy = 0;
+    let st = 0;
+    stage.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) {
+        st = 0; // 第二指落下（缩放等系统手势）：不成点按
+        return;
+      }
+      const t = e.touches[0];
+      sx = t.clientX;
+      sy = t.clientY;
+      st = Date.now();
+    }, { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      if (!st || e.touches.length > 0) return;
+      const t = e.changedTouches[0];
+      const tap = Date.now() - st < 500 && Math.hypot(t.clientX - sx, t.clientY - sy) < 10;
+      st = 0;
+      if (!tap) return;
+      e.preventDefault(); // 识别吃掉的手势不合成鼠标事件
+      this.ctx?.togglePlayback();
+    }, { passive: false });
   }
 
   /** 媒体坞会话控件：完整控制行（播放/进度/时间），由 dock 负责挂载/摘除。

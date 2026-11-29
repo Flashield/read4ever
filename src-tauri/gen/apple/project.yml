@@ -46,7 +46,11 @@ targets:
       - path: LaunchScreen.storyboard
     info:
       path: Read4Ever_iOS/Info.plist
+      # Info.plist 键的唯一事实源：此前票据直接手改 plist，xcodegen 一旦重跑就会整体
+      # 回退到本块（票 20 就实际丢了文件关联/原地打开/文件共享/ATS/合规/显示名）——
+      # 改 Info.plist 一律改这里再 xcodegen 重生成，禁止手改产物
       properties:
+        CFBundleDisplayName: Read4Ever
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
@@ -61,6 +65,34 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 26.11.24
         CFBundleVersion: "26.11.24"
+        # 票 19：文件 App 可见书库（UIFileSharingEnabled）+ App Store 出口合规
+        UIFileSharingEnabled: true
+        ITSAppUsesNonExemptEncryption: false
+        # 票 15：Files.app「用 Read4Ever 打开」原地通道（书库内直通存储化）
+        LSSupportsOpeningDocumentsInPlace: true
+        # SMB/HTTP 明文可达：NAS 常不给 TLS
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        # 文件关联（拖入矩阵，票 15/19）：txt/zip/epub/md/rbplugin 可作为打开目标
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 文本或电子书
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.plain-text
+              - public.zip-archive
+              - org.idpf.epub-container
+              - net.daringfireball.markdown
+              - com.read4ever.plugin-package
+        # 外部插件包（.rbplugin）类型声明
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.read4ever.plugin-package
+            UTTypeDescription: Read4Ever 插件包
+            UTTypeConformsTo:
+              - public.zip-archive
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - rbplugin
     entitlements:
       path: Read4Ever_iOS/Read4Ever_iOS.entitlements
     scheme:
@@ -71,6 +103,10 @@ targets:
       base:
         ENABLE_BITCODE: false
         ARCHS: [arm64, x86_64]
+        # 主屏幕图标（票 20）： Assets.xcassets 里的 AppIcon.appiconset 一直齐备，
+        # 但缺本设置时 actool 不会把它编成应用图标（Info.plist 无 CFBundleIcons），
+        # 桌面显示空白默认图标
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         VALID_ARCHS: arm64  x86_64 
         LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
         LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
