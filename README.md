@@ -71,7 +71,7 @@ npm run gen:simptrad  # 重新生成简繁字符表（需 devDependency: zhconv�
 npm run build:plugins # 打包 plugins-dev 外部插件出 .rbplugin（浏览器演示模式的 Markdown/EPUB 插件即引用其产物）
 npm run ios:dev       # iOS 模拟器开发（gen/apple 工程已入库；Mac 首次初始化跑 scripts/wizard/ios-sim-setup.sh 交互向导；Intel Mac 上不可用——内部归档物理性失败，见下）
 npm run ios:build     # iOS 真机打包（Intel Mac 上需先配签名团队；其「构建」阶段同时产出模拟器 .app）
-npm run ios:sim       # 构建+灌装 iOS 模拟器包（Intel Mac 的模拟器正式流程：借构建产物绕内部归档，自包含无需 vite；npm run ios:sim -- "设备名" 可指定设备）
+npm run ios:sim       # 构建+灌装 iOS 模拟器包（Intel Mac 的模拟器正式流程：借构建产物绕内部归档，自包含无需 vite；缺省弹菜单选设备，也可 npm run ios:sim -- "设备名" 直选）
 npm run ios:open      # 用 Xcode 打开 iOS 工程
 ```
 

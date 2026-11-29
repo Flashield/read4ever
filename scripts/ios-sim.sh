@@ -11,7 +11,7 @@
 # 注意：npm run ios:dev 的热重载挂在同一归档门槛上，Intel 上不可用；改 Rust 代码后
 # 重跑本脚本即可（增量 1–3 分钟）。ios:build（aarch64 真机出包）不受影响。
 #
-# 用法：bash scripts/ios-sim.sh ["设备名"]   （缺省自动选：已启动的设备，否则第一台可用 iPhone）
+# 用法：bash scripts/ios-sim.sh ["设备名"]   （缺省弹菜单选设备；传设备名跳过菜单）
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BUNDLE_ID=com.zhuangbin.read4ever
@@ -20,19 +20,26 @@ BUNDLE_ID=com.zhuangbin.read4ever
 SIM_TARGET=x86_64
 [[ "$(uname -m)" == "arm64" ]] && SIM_TARGET=aarch64-sim
 
-# 设备选择：参数优先 → 已启动设备的 UDID → 可用设备里最新 runtime 的 iPhone UDID。
-# 自动选一律取 UDID 传 simctl（无歧义；按文本行截名字会把 "Name (UDID)" 整串传过去被拒
-# "Invalid device"，2026-11-29 实证）。用户显式传名时按名用。
+# 设备选择：参数直选；否则列菜单让用户选编号（选中后取 UDID 传 simctl——按行截名字会把
+# "Name (UDID)" 整串传过去被拒 "Invalid device"，2026-11-29 实证；名字仅用于显示）
 if [[ -n "${1:-}" ]]; then
   DEV="$1"
 else
-  DEV=$(xcrun simctl list devices booted | grep -oE '[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{12}' | head -1 || true)
-  if [[ -z "$DEV" ]]; then
-    DEV=$(xcrun simctl list devices available | awk '/-- iOS/{r=$3} /iPhone/{u=""; for(i=1;i<=NF;i++){s=$i; gsub(/[()]/,"",s); if (s ~ /^[A-F0-9]{8}-/){u=s; break}} n=$0; sub(/^ +/,"",n); sub(/ \(.*/,"",n); if (u!="") print r, n, u}' | sort -rV | head -1 | awk '{print $NF}')
-  fi
-  [[ -n "$DEV" ]] || { echo "未找到可用模拟器设备，请传入设备名：npm run ios:sim -- \"iPhone 17 Pro\""; exit 1; }
-  LABEL=$(xcrun simctl list devices | grep "$DEV" | head -1 | sed -E 's/^ +//; s/ \([A-F0-9-]{36}\).*//')
-  echo "自动选择设备：${LABEL}（${DEV}）"
+  MENU=$(xcrun simctl list devices available | awk '/-- iOS/{r=$3} /iPhone/{u=""; for(i=1;i<=NF;i++){s=$i; gsub(/[()]/,"",s); if (s ~ /^[A-F0-9]{8}-/){u=s; break}} n=$0; sub(/^ +/,"",n); sub(/ \(.*/,"",n); st=(index($0,"(Booted)")>0)?"（已启动）":""; if (u!="") print r, NR, u "|" r "  " n " " st}' | sort -k1,1nr -k2,2n | cut -d' ' -f3-)
+  [[ -n "$MENU" ]] || { echo "未找到可用模拟器设备（xcrun simctl list devices available 为空）"; exit 1; }
+  echo "选择模拟器设备："
+  i=1
+  while IFS= read -r line; do
+    echo "  $i) ${line#*|}"
+    i=$((i+1))
+  done <<< "$MENU"
+  printf "编号 [1-%d]：" $((i-1))
+  read -r PICK || true
+  [[ "$PICK" =~ ^[0-9]+$ ]] || { echo "无效编号：${PICK:-（空）}"; exit 1; }
+  LINE=$(sed -n "${PICK}p" <<< "$MENU" 2>/dev/null)
+  [[ -n "$LINE" ]] || { echo "编号超出范围：$PICK"; exit 1; }
+  DEV=${LINE%%|*}
+  echo "已选：${LINE#*|}"
 fi
 echo "① tauri ios build --debug --target ${SIM_TARGET}（增量 1–3 分钟；归档失败属预期）…"
 (cd "$REPO" && npm run tauri ios build -- --debug --target "$SIM_TARGET" > /tmp/r4e_ios_sim.log 2>&1) || true
