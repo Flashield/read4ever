@@ -20,15 +20,20 @@ BUNDLE_ID=com.zhuangbin.read4ever
 SIM_TARGET=x86_64
 [[ "$(uname -m)" == "arm64" ]] && SIM_TARGET=aarch64-sim
 
-# 设备选择：参数优先 → 已启动的 → 第一台可用的 iPhone
-DEVICE_NAME="${1:-}"
-if [[ -z "$DEVICE_NAME" ]]; then
-  DEVICE_NAME=$(xcrun simctl list devices booted | grep -oE '^.+ \(' | sed 's/ ($//; s/^    //' | head -1 || true)
+# 设备选择：参数优先 → 已启动设备的 UDID → 可用设备里最新 runtime 的 iPhone UDID。
+# 自动选一律取 UDID 传 simctl（无歧义；按文本行截名字会把 "Name (UDID)" 整串传过去被拒
+# "Invalid device"，2026-11-29 实证）。用户显式传名时按名用。
+if [[ -n "${1:-}" ]]; then
+  DEV="$1"
+else
+  DEV=$(xcrun simctl list devices booted | grep -oE '[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{12}' | head -1 || true)
+  if [[ -z "$DEV" ]]; then
+    DEV=$(xcrun simctl list devices available | awk '/-- iOS/{r=$3} /iPhone/{u=""; for(i=1;i<=NF;i++){s=$i; gsub(/[()]/,"",s); if (s ~ /^[A-F0-9]{8}-/){u=s; break}} n=$0; sub(/^ +/,"",n); sub(/ \(.*/,"",n); if (u!="") print r, n, u}' | sort -rV | head -1 | awk '{print $NF}')
+  fi
+  [[ -n "$DEV" ]] || { echo "未找到可用模拟器设备，请传入设备名：npm run ios:sim -- \"iPhone 17 Pro\""; exit 1; }
+  LABEL=$(xcrun simctl list devices | grep "$DEV" | head -1 | sed -E 's/^ +//; s/ \([A-F0-9-]{36}\).*//')
+  echo "自动选择设备：${LABEL}（${DEV}）"
 fi
-if [[ -z "$DEVICE_NAME" ]]; then
-  DEVICE_NAME=$(xcrun simctl list devices available | awk '/-- iOS/{r=$2} /iPhone/{sub /^    /,""; sub / \(.*/,""; print r, $0}' | sort -rV | head -1 | awk '{print $2}')
-fi
-[[ -n "$DEVICE_NAME" ]] || { echo "未找到可用模拟器设备，请传入设备名：bash scripts/ios-sim.sh \"iPhone 17 Pro\""; exit 1; }
 echo "① tauri ios build --debug --target ${SIM_TARGET}（增量 1–3 分钟；归档失败属预期）…"
 (cd "$REPO" && npm run tauri ios build -- --debug --target "$SIM_TARGET" > /tmp/r4e_ios_sim.log 2>&1) || true
 grep -qE 'BUILD SUCCEEDED|ARCHIVE FAILED' /tmp/r4e_ios_sim.log || { echo "构建未完成，日志末尾："; tail -15 /tmp/r4e_ios_sim.log; exit 1; }
@@ -45,10 +50,10 @@ echo "③ 前端灌装（npm run build → dist 灌进包内 assets）…"
 (cd "$REPO" && npm run build > /dev/null) && cp -R "$REPO/dist/" "$APP/assets/"
 echo "   ✓ assets 已更新"
 
-echo "④ 装进模拟器并启动：$DEVICE_NAME"
-xcrun simctl boot "$DEVICE_NAME" 2>/dev/null || true
+echo "④ 装进模拟器并启动：$DEV"
+xcrun simctl boot "$DEV" 2>/dev/null || true
 open -a Simulator
-xcrun simctl install "$DEVICE_NAME" "$APP"
-xcrun simctl launch "$DEVICE_NAME" "$BUNDLE_ID"
+xcrun simctl install "$DEV" "$APP"
+xcrun simctl launch "$DEV" "$BUNDLE_ID"
 echo "✓ 已启动 ${BUNDLE_ID}（自包含包，无需 vite）"
-echo "  GB18030 快速实证：xcrun simctl launch \"$DEVICE_NAME\" $BUNDLE_ID \"<zip 路径>\""
+echo "  GB18030 快速实证：xcrun simctl launch \"$DEV\" $BUNDLE_ID \"<zip 路径>\""
