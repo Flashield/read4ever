@@ -5,6 +5,17 @@ use std::path::{Path, PathBuf};
 
 use read4ever_lib::pathmap::{abs_from, base_from_documents, stored_from};
 
+/// Windows 的 join 用主分隔符 `\`，与 POSIX 字面量期望不符（base=Some 的
+/// 生产调用方仅 iOS/Android）；Windows 下把结果归一成 / 再比对，其余平台
+/// 原样（保持逐字节比对的原本意图）
+fn norm(p: String) -> String {
+    if cfg!(windows) {
+        p.replace('\\', "/")
+    } else {
+        p
+    }
+}
+
 /// 桌面 base=None：任意字符串原样往返，不做任何规范化（空格、CJK、尾部斜杠、
 /// 复合串、反斜杠内容都逐字节保留）
 #[test]
@@ -46,9 +57,9 @@ fn library_relative_paths_round_trip_under_some_base() {
 #[test]
 fn abs_from_joins_relative_under_library_root() {
     let base = Path::new("/Docs/Read4Ever");
-    assert_eq!(abs_from(Some(base), "书.txt"), "/Docs/Read4Ever/书.txt");
+    assert_eq!(norm(abs_from(Some(base), "书.txt")), "/Docs/Read4Ever/书.txt");
     assert_eq!(
-        abs_from(Some(base), "书库/子/书.txt"),
+        norm(abs_from(Some(base), "书库/子/书.txt")),
         "/Docs/Read4Ever/书库/子/书.txt"
     );
 }
@@ -99,7 +110,7 @@ fn stored_from_is_idempotent_for_relative_input() {
 #[test]
 fn library_root_token_dot_resolves_to_base_dir() {
     let base = Path::new("/Docs/Read4Ever");
-    assert_eq!(abs_from(Some(base), "."), "/Docs/Read4Ever/.");
+    assert_eq!(norm(abs_from(Some(base), ".")), "/Docs/Read4Ever/.");
 }
 
 /// mobile_base 的纯函数核：Documents/ 下取书库根 Read4Ever；无 Documents 则 None

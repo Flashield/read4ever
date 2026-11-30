@@ -11,6 +11,8 @@
  * 纯函数核宿主可测（先例：commands::import_into_library）；NSURL bookmark
  * 创建/解析与 start/stop accessing 为 iOS 专属，宿主不可测，ios-sim 门禁 +
  * 模拟器验收兜底。桌面 acquire_in 恒空守卫，零成本。
+ * 纯核的生产调用方全在 iOS 分支：非 iOS 非 test 构建下逐项 cfg_attr
+ * 放行 dead_code（先例：sysopen::paths_from_urls）。
  */
 
 use serde::{Deserialize, Serialize};
@@ -31,11 +33,13 @@ use objc2_foundation::{
 use tauri::Manager;
 
 /// 凭据文件名（read4ever.json 旁，独立落盘不经 store serde，ADR 0002）
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub const BOOKMARKS_FILE: &str = "bookmarks.dat";
 
 /// 凭据失效的统一报错（open/读字节/find 邻接/stream 协议 404 响应体等
 /// 共用）：显式报错不静默（AC），并指引从历史面板清除记录；界面文案
 /// 不出现内部术语「授权凭据」（GLOSSARY）
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub const ERR_CREDENTIAL_INVALID: &str =
     "原地文件已无法访问（可能已被移动、删除或系统收回访问权），请从历史面板清除该记录";
 
@@ -43,10 +47,12 @@ pub const ERR_CREDENTIAL_INVALID: &str =
 /// BTreeMap 保证落盘字节稳定（重启往返可 diff）；路径键与历史/存档里的
 /// 原地路径完全同形（sysopen 提交的原样绝对路径）
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub struct BookmarkTable {
     entries: BTreeMap<String, String>,
 }
 
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 impl BookmarkTable {
     pub fn get(&self, path: &str) -> Option<&str> {
         self.entries.get(path).map(String::as_str)
@@ -86,6 +92,7 @@ impl BookmarkTable {
 /// 是否原地路径（iOS 用）：绝对路径且不在书库根下。base=None 恒否
 /// （桌面无原地概念，守卫零成本；iOS 下 Documents 解析失败时由调用方
 /// 按 Some(mobile_base()) 为 None 的退化分支另行处理）
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 fn is_inplace_path(base: Option<&Path>, abs: &str) -> bool {
     let Some(base) = base else { return false };
     let p = Path::new(abs);
@@ -94,6 +101,7 @@ fn is_inplace_path(base: Option<&Path>, abs: &str) -> bool {
 
 /// RunEvent::Opened 路径三分类（submit 管线接线用）
 #[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub enum OpenedKind {
     /// 书库内文件（绝对路径或存储令牌）：直通 openPath，不导入不凭据
     Library,
@@ -108,6 +116,7 @@ pub enum OpenedKind {
 /// 导入（拖入投递落 Documents/Inbox，票 14「拖入→导入」动机实证——绝对
 /// 容器路径跨重装即死）；沙盒外原地凭据。base=None（Documents 解析失败）
 /// 按投递处理：导入管线随后给出书库不可用的显式报错
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 pub fn classify_opened(base: Option<&Path>, path: &str) -> OpenedKind {
     let Some(base) = base else {
         return OpenedKind::Delivered;
@@ -335,29 +344,42 @@ mod tests {
     use super::*;
     use std::time::UNIX_EPOCH;
 
+    /// Windows 的 is_absolute 要求盘符（POSIX 风格 /x 只算 rooted），POSIX
+    /// 风格用例串在 Windows 下统一补 C: 成等价绝对路径（Windows 两种分隔
+    /// 符都收）；其余平台原样
+    fn abs(p: &str) -> String {
+        if cfg!(windows) {
+            format!("C:{}", p)
+        } else {
+            p.to_string()
+        }
+    }
+
     #[test]
     fn absolute_outside_library_is_inplace_but_library_and_desktop_are_not() {
-        let base = std::path::Path::new("/container/Documents/Read4Ever");
-        assert!(is_inplace_path(Some(base), "/private/var/mobile/Media/书.txt"));
-        assert!(!is_inplace_path(Some(base), "/container/Documents/Read4Ever/Inbox/书.txt"));
-        assert!(!is_inplace_path(None, "/anywhere/书.txt"), "桌面无原地概念，判定恒否");
+        let base_str = abs("/container/Documents/Read4Ever");
+        let base = std::path::Path::new(&base_str);
+        assert!(is_inplace_path(Some(base), &abs("/private/var/mobile/Media/书.txt")));
+        assert!(!is_inplace_path(Some(base), &abs("/container/Documents/Read4Ever/Inbox/书.txt")));
+        assert!(!is_inplace_path(None, &abs("/anywhere/书.txt")), "桌面无原地概念，判定恒否");
     }
 
     #[test]
     fn opened_paths_classify_into_library_delivered_and_inplace() {
-        let docs = std::path::Path::new("/container/Documents");
+        let docs_str = abs("/container/Documents");
+        let docs = std::path::Path::new(&docs_str);
         let base = docs.join("Read4Ever");
         // 书库内（含存储令牌形态的相对路径）：直通
-        assert_eq!(classify_opened(Some(&base), "/container/Documents/Read4Ever/网文/书.txt"), OpenedKind::Library);
+        assert_eq!(classify_opened(Some(&base), &abs("/container/Documents/Read4Ever/网文/书.txt")), OpenedKind::Library);
         assert_eq!(classify_opened(Some(&base), "Inbox/书.txt"), OpenedKind::Library);
         // 容器内投递副本：系统投递目录 Documents/Inbox 与用户经文件 App 放进
         // Documents 的文件（UIFileSharing 可见）都导入库开副本
-        assert_eq!(classify_opened(Some(&base), "/container/Documents/Inbox/main.js.txt"), OpenedKind::Delivered);
-        assert_eq!(classify_opened(Some(&base), "/container/Documents/随手记.txt"), OpenedKind::Delivered);
+        assert_eq!(classify_opened(Some(&base), &abs("/container/Documents/Inbox/main.js.txt")), OpenedKind::Delivered);
+        assert_eq!(classify_opened(Some(&base), &abs("/container/Documents/随手记.txt")), OpenedKind::Delivered);
         // 沙盒外：原地原文件
-        assert_eq!(classify_opened(Some(&base), "/private/var/mobile/Media/书.txt"), OpenedKind::InPlace);
+        assert_eq!(classify_opened(Some(&base), &abs("/private/var/mobile/Media/书.txt")), OpenedKind::InPlace);
         // Documents 解析失败：按投递处理，让导入管线给出书库不可用的显式报错
-        assert_eq!(classify_opened(None, "/private/var/mobile/Media/书.txt"), OpenedKind::Delivered);
+        assert_eq!(classify_opened(None, &abs("/private/var/mobile/Media/书.txt")), OpenedKind::Delivered);
     }
 
     #[test]
@@ -370,7 +392,7 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let dat = dir.join("bookmarks.dat");
+        let dat = dir.join(BOOKMARKS_FILE);
         // 缺失文件 → 空表（不 panic）
         assert!(BookmarkTable::load(&dat).paths().is_empty());
 
@@ -412,7 +434,7 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let dat = dir.join("bookmarks.dat");
+        let dat = dir.join(BOOKMARKS_FILE);
         std::fs::write(&dat, b"\xff\xfe not json").unwrap();
         assert!(BookmarkTable::load(&dat).paths().is_empty(), "损坏凭据文件按空表兜底");
         std::fs::remove_dir_all(&dir).unwrap();
