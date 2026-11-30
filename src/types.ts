@@ -38,7 +38,8 @@ export interface Settings {
   playOnTop: boolean; // 旧「播放时在最顶端」开关残留：仅供启动迁移读取，不再置回 true
   onTopMode: string; // 窗口置顶三态："never" | "play" | "always"
   activeKeywordGroupId: string; // 当前使用的关键词组
-  lastFolderPath: string; // 上次打开的文件夹（文件夹侧栏恢复用）
+  lastFolderPath: string; // 上次打开的文件夹（现记「最近添加的根」，根列表清空时一并清空）
+  folderRoots: string[]; // 文件夹栏根文件夹列表（本地标签多根并列，按添加顺序；旧配置由 lastFolderPath 播种）
   folderAutoOpen: boolean; // 启动时自动打开文件夹侧栏
   folderListRecursive: boolean; // 文件夹侧栏列表是否含子目录
   smbListRecursive: boolean; // 远程列表是否含子目录

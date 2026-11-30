@@ -1,4 +1,4 @@
-/* 左侧文件夹侧栏：树状浏览（懒展开）+ 文件列表（递归/过滤）+ 文件操作 */
+/* 左侧文件夹侧栏：多根并列树状浏览（懒展开）+ 文件列表（递归/过滤）+ 文件操作 */
 import { api } from "./api";
 import * as app from "./app";
 import { showDropdown, type MenuItemDef } from "./dropdown";
@@ -12,10 +12,10 @@ const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElemen
 const SCAN_CAP = 2000; // 递归扫描文件数上限
 
 /** 书库根存储令牌（票 14）：get_library_dir 移动端返回值，abs_in(".") 即书库根。
- *  "." 非空，不触发下方「未选择文件夹」的 falsy 判断；显示名按 rootDisplayName 特判 */
+ *  "." 非空，roots 含它即有根；显示名按 rootNameOf 特判 */
 const LIBRARY_TOKEN = ".";
 
-let root = "";
+let roots: string[] = []; // 根文件夹列表（本地多根并列，按添加顺序；移动端恒为书库单根）
 let open = false;
 let expanded = new Set<string>();
 const childrenCache = new Map<string, FileEntry[]>();
@@ -57,14 +57,12 @@ export async function openFolderPanel(): Promise<void> {
   ($("folder-recursive") as HTMLInputElement).checked = listRecursive;
   // 恢复上次使用的标签（本地/远程）
   await switchSideTab(s.folderTab === "smb" ? "smb" : "local");
-  if (!root && s.lastFolderPath) {
-    await setRoot(s.lastFolderPath);
-  } else if (!root && isMobile()) {
+  if (!roots.length) {
+    roots = s.folderRoots.filter(Boolean);
     // 移动端没有「选择任意目录」：根即书库（目录选择 iOS 硬性不支持，ADR 0002）
-    await setRoot(await api.getLibraryDir());
-  } else {
-    await renderAll();
+    if (!roots.length && isMobile()) roots = [LIBRARY_TOKEN];
   }
+  await renderAll();
 }
 
 function closeFolderPanel(): void {
@@ -74,12 +72,21 @@ function closeFolderPanel(): void {
   document.body.classList.remove("folder-open");
 }
 
-/** 根目录显示名：书库令牌显示「书库」，其余取路径末段 */
-function rootDisplayName(): string {
-  return root === LIBRARY_TOKEN ? "书库" : pathToName(root);
+/** 根文件夹显示名：书库令牌显示「书库」，其余取路径末段 */
+function rootNameOf(p: string): string {
+  return p === LIBRARY_TOKEN ? "书库" : pathToName(p);
 }
 
-/** 弹出目录选择框并打开所选文件夹。移动端没有目录选择（iOS 硬性不支持，
+/** path 落在哪个根内：取匹配的最长根前缀（父子嵌套同时在列时最具体的根胜出）；都不在返回 "" */
+function rootOf(path: string): string {
+  let hit = "";
+  for (const r of roots) {
+    if (path.startsWith(r) && r.length > hit.length) hit = r;
+  }
+  return hit;
+}
+
+/** 弹出目录选择框并把所选文件夹追加为根（可多个）。移动端没有目录选择（iOS 硬性不支持，
  *  ADR 0002）：改为把根重置回书库 */
 export async function pickFolder(): Promise<void> {
   if (isMobile()) {
@@ -97,15 +104,51 @@ export async function pickFolder(): Promise<void> {
   }
   if (!dir) return;
   await openFolderPanel();
-  await setRoot(dir);
+  await addRoot(dir);
 }
 
+/** roots 的唯一落盘点：写回设置并持久化。根列表清空时连 lastFolderPath 一起清，
+ *  防止下次启动 mergeDefaults 又把刻意移除的根播种回来 */
+function persistRoots(): void {
+  const s = app.state.store.settings;
+  s.folderRoots = [...roots];
+  if (!roots.length) s.lastFolderPath = "";
+  app.persist();
+}
+
+/** 移动端专用：根恒为单数（书库令牌/定位所在目录），替换制（与旧单根行为一致） */
 async function setRoot(path: string): Promise<void> {
-  root = path;
-  expanded = new Set([path]);
+  roots = path ? [path] : [];
+  expanded = new Set(roots);
   childrenCache.clear();
   app.state.store.settings.lastFolderPath = path;
-  app.persist();
+  persistRoots();
+  await renderAll();
+}
+
+/** 桌面端：追加一个根（精确去重）；新根自动展开，既有根保持各自展开态 */
+async function addRoot(path: string): Promise<void> {
+  if (!path) return;
+  if (roots.includes(path)) {
+    app.toast(`「${rootNameOf(path)}」已在文件夹列表中`);
+    return;
+  }
+  roots.push(path);
+  expanded.add(path);
+  app.state.store.settings.lastFolderPath = path; // 记「最近添加的根」
+  persistRoots();
+  await renderAll();
+}
+
+/** 桌面端：把根移出列表（不动磁盘文件），并清掉它名下的展开态与条目缓存 */
+async function removeRoot(path: string): Promise<void> {
+  if (!roots.includes(path)) return;
+  roots = roots.filter((r) => r !== path);
+  expanded = new Set([...expanded].filter((p) => p !== path && !p.startsWith(path)));
+  for (const key of [...childrenCache.keys()]) {
+    if (key === path || key.startsWith(path)) childrenCache.delete(key);
+  }
+  persistRoots();
   await renderAll();
 }
 
@@ -114,8 +157,19 @@ async function refresh(): Promise<void> {
   await renderAll();
 }
 
-/** 在文件夹栏中定位文件：必要时切换根目录、逐级展开、滚动到位并短暂高亮。
- *  文件夹栏可能停在远程标签：先切回本地，否则高亮藏在后面看不见。
+/** 展开从根 base 到文件的所有祖先目录并刷新（定位在根内的共用后半段） */
+async function expandTo(base: string, sep: string, dirPath: string): Promise<void> {
+  const relDir = dirPath.slice(base.length).replace(/^[/\\]+/, "");
+  let acc = base.replace(/[/\\]+$/, "");
+  for (const part of relDir.split(/[/\\]+/).filter(Boolean)) {
+    acc = acc + sep + part;
+    expanded.add(acc);
+  }
+  await refresh();
+}
+
+/** 在文件夹栏中定位文件：在根内则跨根逐级展开，不在任何根内（桌面）把所在目录追加为新根；
+ *  滚动到位并短暂高亮。文件夹栏可能停在远程标签：先切回本地，否则高亮藏在后面看不见。
  *  找不到时轻提示；目录读不出来的情况 loadChildren 已弹过原始报错，不重复 */
 export async function revealFile(path: string): Promise<void> {
   if (!path) return;
@@ -142,17 +196,18 @@ export async function revealFile(path: string): Promise<void> {
   }
   const sep = path.includes("\\") ? "\\" : "/";
   const dirPath = path.slice(0, Math.max(path.lastIndexOf(sep), 0));
-  if (!root || !path.startsWith(root)) {
-    await setRoot(dirPath); // 不在当前根内：直接把根切到文件所在目录
+  const hit = rootOf(path);
+  if (hit) {
+    await expandTo(hit, sep, dirPath);
+  } else if (isMobile()) {
+    // 移动端单根替换制（与旧单根行为一致）：不在根内就把根切到文件所在目录
+    await setRoot(dirPath);
+  } else if (!dirPath) {
+    app.toast("未找到该文件，可能已被移动或删除");
   } else {
-    // 展开从根到文件的所有祖先目录
-    const relDir = dirPath.slice(root.length).replace(/^[/\\]+/, "");
-    let acc = root.replace(/[/\\]+$/, "");
-    for (const part of relDir.split(/[/\\]+/).filter(Boolean)) {
-      acc = acc + sep + part;
-      expanded.add(acc);
-    }
-    await refresh();
+    // 桌面端不在任何根内：所在目录自动追加为新根（保持「定位总能找到」，可随时移除）
+    await addRoot(dirPath);
+    app.toast(`已把「${rootNameOf(dirPath)}」加入文件夹列表`);
   }
   const row = rowByPath(path);
   if (row) {
@@ -195,24 +250,36 @@ interface ListItem {
 
 async function collectFiles(): Promise<ListItem[]> {
   const out: ListItem[] = [];
-  const rel = (p: string) =>
-    root && p.startsWith(root) ? p.slice(root.length).replace(/^[\\/]+/, "") : p;
+  const seen = new Set<string>(); // 父子根嵌套时会从多棵子树到达同一文件，按路径去重
+  const multi = roots.length > 1;
+  /** 相对路径显示：单根保持裸相对名（现状）；多根带根显示名前缀防同名歧义 */
+  const relOf = (basePath: string, e: FileEntry): string => {
+    if (!multi) return e.name;
+    const sub = e.path.startsWith(basePath)
+      ? e.path.slice(basePath.length).replace(/^[/\\]+/, "")
+      : e.name;
+    return `${rootNameOf(basePath)}/${sub}`;
+  };
+  const push = (basePath: string, e: FileEntry): void => {
+    if (seen.has(e.path)) return;
+    seen.add(e.path);
+    out.push({ path: e.path, name: e.name, rel: relOf(basePath, e), size: e.size, mtime: e.mtime });
+  };
   if (!listRecursive) {
-    for (const e of await loadChildren(root)) {
-      if (!e.isDir && canOpenFile(e.name)) {
-        out.push({ path: e.path, name: e.name, rel: e.name, size: e.size, mtime: e.mtime });
+    for (const r of roots) {
+      for (const e of await loadChildren(r)) {
+        if (!e.isDir && canOpenFile(e.name)) push(r, e);
       }
     }
     return out;
   }
-  const queue = [root];
+  const queue: { dir: string; base: string }[] = roots.map((r) => ({ dir: r, base: r }));
   while (queue.length && out.length < SCAN_CAP) {
-    for (const e of await loadChildren(queue.shift()!)) {
+    const { dir, base } = queue.shift()!;
+    for (const e of await loadChildren(dir)) {
       if (out.length >= SCAN_CAP) break;
-      if (e.isDir) queue.push(e.path);
-      else if (canOpenFile(e.name)) {
-        out.push({ path: e.path, name: e.name, rel: rel(e.path), size: e.size, mtime: e.mtime });
-      }
+      if (e.isDir) queue.push({ dir: e.path, base });
+      else if (canOpenFile(e.name)) push(base, e);
     }
   }
   return out;
@@ -326,8 +393,17 @@ function fmtDate(ms: number): string {
 }
 
 async function renderAll(): Promise<void> {
-  $("folder-path").textContent = root ? rootDisplayName() : "未选择文件夹";
-  $("folder-path").title = root;
+  const head = $("folder-path");
+  if (!roots.length) {
+    head.textContent = "未选择文件夹";
+    head.title = "";
+  } else if (roots.length === 1) {
+    head.textContent = rootNameOf(roots[0]);
+    head.title = roots[0];
+  } else {
+    head.textContent = `${roots.length} 个文件夹`;
+    head.title = roots.join("\n");
+  }
   await renderInplace();
   await renderTree();
   await renderList();
@@ -338,11 +414,13 @@ async function renderTree(): Promise<void> {
   const keepScroll = box.scrollTop; // 重建后保持滚动位置（展开/删除/重命名时不跳顶）
   box.innerHTML = "";
   nodeRows.clear();
-  if (!root) {
-    box.innerHTML = '<div class="kw-empty">点击上方「📂 选择文件夹」浏览本地书籍目录</div>';
+  if (!roots.length) {
+    box.innerHTML = '<div class="kw-empty">点击上方「📂 添加文件夹」，书籍目录可添加多个并列浏览</div>';
     return;
   }
-  box.appendChild(await buildNode(root, rootDisplayName(), 0, expanded.has(root)));
+  for (const r of roots) {
+    box.appendChild(await buildNode(r, rootNameOf(r), 0, expanded.has(r)));
+  }
   box.scrollTop = keepScroll;
 }
 
@@ -414,7 +492,7 @@ async function renderList(): Promise<void> {
   const box = $("folder-list");
   const keepScroll = box.scrollTop;
   box.innerHTML = "";
-  if (!root) {
+  if (!roots.length) {
     $("folder-list-count").textContent = "";
     box.innerHTML = '<div class="kw-empty">尚未打开文件夹</div>';
     return;
@@ -475,7 +553,14 @@ function menuFor(
   if (!isDir && canOpenFile(name)) {
     items.push({ label: "打开", action: () => app.openPath(targetPath) });
   }
-  items.push({ label: "新建文件夹", action: () => startMkdir(isDir ? targetPath : root) });
+  items.push({
+    label: "新建文件夹",
+    action: () => startMkdir(isDir ? targetPath : rootOf(targetPath) || roots[0]),
+  });
+  if (isRoot) {
+    items.push({ sep: true });
+    items.push({ label: "移除此文件夹", action: () => void removeRoot(targetPath) });
+  }
   if (!isRoot) {
     items.push({ label: "重命名", action: () => startRename(targetPath, name) });
   }
@@ -656,7 +741,7 @@ export async function refreshPanel(): Promise<void> {
 function showMenuForRow(row: HTMLElement, x: number, y: number): void {
   const path = row.getAttribute("data-path") || "";
   const isDir = row.dataset.dir === "1";
-  const isRoot = path === root;
+  const isRoot = roots.includes(path);
   menuFor(path, isDir, pathToName(path), isRoot, x, y);
 }
 

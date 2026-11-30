@@ -8,6 +8,7 @@
 |---|---|---|
 | `verify_drag_sysopen.py` | 拖拽多文件打开（悬停提示/跳过提示/批量规则/上限）与演示模式的系统拖拽模拟 | `npm run dev` 后 `python3 -I scripts/verify/verify_drag_sysopen.py` |
 | `verify_tab_menu.py` | 标签右键菜单三项与文件夹栏定位（本地/远程/失败提示） | 同上 |
+| `verify_folder_multiroot.py` | 文件夹栏多根（2026-11-30）：逐个添加多根并列（首添加=旧单根行为/新根自动展开旧根保持收起）、多根头部计数与 tooltip、聚合文件列表带根名前缀无裸名、精确去重提示、根行菜单移除（重命名/删除不出根行）、定位不在任何根内自动追加为新根+高亮、folderRoots/lastFolderPath 持久化缝（清空根列表连 lastFolderPath 清零防 mergeDefaults 复活）、清空后可重添。mock 目录选择按 MOCK_DIRS 循环（书库→传统→01组→03组）供累加 | 同上 |
 | `e2e_sysopen.sh <二进制>` | 真实二进制的系统打开请求：冷启动参数、第二实例转发、重启先恢复再打开 | `npm run build && cd src-tauri && cargo build && bash scripts/verify/e2e_sysopen.sh "$PWD/target/debug/Read4Ever"` |
 | `verify_windowfit.mjs` | 播放窗口缩放引擎（src/windowfit.ts）：档位窗口调用序列、借用还原与视频间交接、手动改窗口的接管判定、进出无边框重算、全屏挂起/续上、最大化恢复、超屏钳制、跨缩放比重算 | `node scripts/verify/verify_windowfit.mjs`（esbuild 打包引擎 + 假窗口假 DOM 在 node 内跑，不起 dev 服务器） |
 | `verify_video_winsize.py` | 视频插件「播放窗口缩放」接线：顶栏下拉与插件菜单、元数据未就绪提示、档位随视图保留、重新打开回适应窗口、全屏下禁用、档位下画面随舞台放大 | 同前两个浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_video_winsize.py` |

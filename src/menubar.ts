@@ -9,7 +9,7 @@ import { showDropdown, hideDropdown, isOpen, type MenuItemDef } from "./dropdown
 const MENUS: Record<string, () => MenuItemDef[]> = {
   file: () => [
     { label: "打开文件…", shortcut: "Ctrl+O", action: () => app.openFileDialog() },
-    { label: "打开文件夹…", shortcut: "Ctrl+Shift+O", action: () => void folder.pickFolder() },
+    { label: "添加文件夹…", shortcut: "Ctrl+Shift+O", action: () => void folder.pickFolder() },
     {
       label: "浏览 SMB 远程共享…",
       shortcut: "Ctrl+Alt+O",
@@ -113,7 +113,7 @@ function showShortcuts(): void {
     "快捷键列表",
     [
       "Ctrl+O        打开文件",
-      "Ctrl+Shift+O  打开文件夹（左侧栏树状浏览）",
+      "Ctrl+Shift+O  添加文件夹（左侧栏多根并列浏览）",
       "Ctrl+Alt+O    浏览 SMB 远程共享（左侧栏远程标签）",
       "Ctrl+PgUp/Dn  上一个/下一个文件（图片/视频视图内为上一张/下一个）",
       "Ctrl+Tab/⇧Tab 切换标签页（下一个/上一个）",

@@ -109,9 +109,12 @@ pub struct Settings {
     /// 当前使用的关键词组 id
     #[serde(default)]
     pub active_keyword_group: String,
-    /// 上次打开的文件夹（文件夹侧栏恢复用）
+    /// 上次打开的文件夹（文件夹侧栏恢复用；现记「最近添加的根」，根列表清空时一并清空）
     #[serde(default)]
     pub last_folder_path: String,
+    /// 文件夹栏根文件夹列表（本地标签多根并列，按添加顺序；旧配置由前端从 last_folder_path 播种）
+    #[serde(default)]
+    pub folder_roots: Vec<String>,
     /// 启动时自动打开文件夹侧栏
     #[serde(default = "default_true")]
     pub folder_auto_open: bool,
@@ -205,6 +208,7 @@ impl Default for Settings {
             auto_restore: true,
             active_keyword_group: String::new(),
             last_folder_path: String::new(),
+            folder_roots: Vec::new(),
             folder_auto_open: true,
             folder_list_recursive: false,
             smb_list_recursive: false,

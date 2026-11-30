@@ -453,6 +453,9 @@ type MockFsNode = { dir: true; children: Map<string, MockFsNode> } | { dir: fals
 type MockDirNode = Extract<MockFsNode, { dir: true }>;
 
 const MOCK_FOLDER = "C:\\demo\\书库";
+/** 目录选择演示序列（多根）：按序循环书库内不同目录，反复「添加文件夹」能累加出多个根 */
+const MOCK_DIRS = [MOCK_FOLDER, MOCK_FOLDER + "\\传统", MOCK_FOLDER + "\\01组", MOCK_FOLDER + "\\03组"];
+let mockDirPickCounter = 0;
 const MOCK_MTIME = Date.now();
 
 const mockDir = (children: Record<string, MockFsNode> = {}): MockDirNode => ({
@@ -812,6 +815,11 @@ window.__TAURI_INTERNALS__ = {
         const cur = (args.data as { settings?: { pluginSettings?: Record<string, Record<string, string>> } })
           .settings?.pluginSettings?.pdf?.positions;
         Object.assign(storeData, args.data);
+        // 浏览器验证缝：最近一次持久化的根文件夹列表与「最近添加的根」（多根文件夹栏验收用）
+        const wRoots = window as unknown as { __RB_FOLDER_ROOTS__?: string[]; __RB_FOLDER_LAST__?: string };
+        const st = (args.data as { settings?: { folderRoots?: string[]; lastFolderPath?: string } }).settings;
+        wRoots.__RB_FOLDER_ROOTS__ = [...(st?.folderRoots ?? [])];
+        wRoots.__RB_FOLDER_LAST__ = st?.lastFolderPath;
         if (cur !== lastSavedPdfPos) {
           const w = window as unknown as { __RB_POS_SAVES__?: number; __RB_POS_LAST__?: string };
           w.__RB_POS_SAVES__ = (w.__RB_POS_SAVES__ ?? 0) + 1;
@@ -1217,8 +1225,10 @@ window.__TAURI_INTERNALS__ = {
         /* @ts-expect-error 扩展 window：记录最近一次 open 对话框的过滤器（演示环境供验证「可打开」过滤条件） */
         window.__RB_LAST_OPEN_FILTERS = (args.options as { filters?: unknown } | undefined)?.filters ?? null;
         if ((args.options as { directory?: boolean } | undefined)?.directory) {
-          console.log(`[mock] 目录选择: ${MOCK_FOLDER}`);
-          return Promise.resolve(MOCK_FOLDER);
+          const dir = MOCK_DIRS[mockDirPickCounter % MOCK_DIRS.length];
+          mockDirPickCounter++;
+          console.log(`[mock] 目录选择: ${dir}`);
+          return Promise.resolve(dir);
         }
         const paths = [...Object.keys(DEMO_BOOKS), ZIP_PATH];
         const p = paths[dialogCounter % paths.length];

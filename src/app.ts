@@ -57,6 +57,7 @@ function defaultStore(): StoreData {
       onTopMode: "never", // 窗口置顶三态："never" | "play" | "always"
       activeKeywordGroupId: "",
       lastFolderPath: "",
+      folderRoots: [], // 文件夹栏根文件夹列表（本地多根）
       folderAutoOpen: true,
       folderListRecursive: false,
       smbListRecursive: false,
@@ -97,6 +98,12 @@ function mergeDefaults(data: StoreData): StoreData {
   if (merged.settings.playOnTop && merged.settings.onTopMode === "never") {
     merged.settings.onTopMode = "play";
     merged.settings.playOnTop = false;
+  }
+  // 多根迁移：旧配置只有 lastFolderPath——播种为唯一根。folderRoots 非空说明已是新配置
+  // （或本来就没开过文件夹），不播；移除全部根时 folder.ts 会连 lastFolderPath 一起清，
+  // 所以这里不会把用户刻意移除的根复活
+  if (!merged.settings.folderRoots.length && merged.settings.lastFolderPath) {
+    merged.settings.folderRoots = [merged.settings.lastFolderPath];
   }
   merged.settings.customThemes = (merged.settings.customThemes || []).map((t) => ({
     ...t,
@@ -1733,8 +1740,8 @@ export async function boot(): Promise<void> {
     }
   }
 
-  // 启动自动打开文件夹侧栏（记住上次文件夹）
-  if (s.folderAutoOpen && s.lastFolderPath) {
+  // 启动自动打开文件夹侧栏（恢复全部根文件夹；旧配置已由 mergeDefaults 播种）
+  if (s.folderAutoOpen && s.folderRoots.length) {
     void openFolderPanel();
   }
 
