@@ -40,6 +40,8 @@ export const api = {
   exitApp: () => invoke<void>("exit_app"),
   takePendingOpens: () => invoke<string[]>("take_pending_opens"),
   setKeepAwake: (on: boolean) => invoke<void>("set_keep_awake", { on }),
+  // 沉浸态系统状态栏显隐（iOS 生效，桌面/浏览器后端 no-op 自门控）
+  setStatusBarHidden: (hidden: boolean) => invoke<void>("set_status_bar_hidden", { hidden }),
   getPlatform: () => invoke<PlatformInfo>("get_platform"),
 
   /* 书库导入（移动端，票 14）：picker 副本拷入书库，返回存储路径令牌。

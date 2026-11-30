@@ -7,6 +7,7 @@
    即自动接入（见 docs/插件开发.md）。
    不 import app.ts（避免循环依赖）；状态变化派发 rb-fullscreen-changed 由 app 同步 UI。 */
 import { getCurrentWindow, PhysicalPosition } from "@tauri-apps/api/window";
+import { api } from "./api";
 
 const IMMERSIVE_CLS = "fs-immersive";
 const BORDERLESS_CLS = "borderless"; // 无边框专属样式钩子（如隐藏阅读区滚动条）
@@ -73,6 +74,15 @@ function edgeOf(t: HTMLElement | null): Edge | null {
 }
 
 function emitChanged(): void {
+  // iOS 沉浸态隐藏/恢复系统状态栏（时间/电池行，后端 iOS 分支自门控、桌面/浏览器
+  // no-op；mock 无 __TAURI_INTERNALS__ 不触发）。本函数是全部进出沉浸路径的唯一收口，
+  // 横屏播放自动全屏联动与系统侧全屏对账同经此处，无需各自调用。不 import app.ts
+  // （文件头约定），__TAURI_INTERNALS__ 探测同 app.ts 既有判断。
+  if ("__TAURI_INTERNALS__" in window) {
+    api.setStatusBarHidden(isImmersive()).catch(() => {
+      /* 忽略：状态栏显隐失败不影响沉浸本身 */
+    });
+  }
   document.dispatchEvent(new CustomEvent("rb-fullscreen-changed"));
 }
 

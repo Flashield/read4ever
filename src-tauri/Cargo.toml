@@ -54,10 +54,18 @@ trash = "5"
 tauri-plugin-single-instance = "2"
 
 # 屏幕常亮 iOS 分支（docs/spec/iOS移植方案.md D12）：UIApplication.idleTimerDisabled
+# 沉浸态状态栏显隐（statusbar.rs）：connectedScenes→UIWindowScene→keyWindow 的
+# rootViewController 直调 tao 注册的 prefersStatusBarHidden 属性（setter 经 msg_send）
 # objc2 显式声明以直接使用 MainThreadMarker（版本与 objc2-ui-kit 所需一致）
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
-objc2-ui-kit = { version = "0.3", features = ["UIApplication"] }
+objc2-ui-kit = { version = "0.3", features = [
+    "UIApplication",
+    "UIScene",
+    "UIWindowScene",
+    "UIWindow",
+    "UIViewController",
+] }
 # 原地授权凭据（票 15，ADR 0002）：NSURL security-scoped bookmark 的创建/
 # 解析与 start/stop accessing。版本与 objc2-ui-kit 所需 objc2-foundation 同源
 objc2-foundation = { version = "0.3", features = [

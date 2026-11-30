@@ -10,6 +10,7 @@ mod smb;
 mod stream;
 mod store;
 mod sysopen;
+mod statusbar;
 mod wake;
 pub mod zipfile; // pub：src-tauri/tests 集成测试访问
 
@@ -117,6 +118,7 @@ pub fn run() {
             commands::smb_rename,
             commands::smb_move,
             commands::smb_mkdir,
+            statusbar::set_status_bar_hidden,
             wake::set_keep_awake,
             commands::take_pending_opens,
             commands::get_platform,
