@@ -311,6 +311,64 @@ with sync_playwright() as p:
           and not page.evaluate("() => document.body.classList.contains('borderless')"), None)
     page.context.close()
 
+    # ===== 接缝⑦：沉浸滑出安全区补偿（2026-11-30 探针定案回归守卫）=====
+    # 桌面浏览器 env() 恒 0：改写 :root 的 --safe-top/--safe-bottom 模拟刘海机
+    # （iPhone 竖屏 59/34）。此前滑出位移漏算安全区，沉浸下标签栏整条卡在刘海下方。
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["安全区.txt", "data:text/plain;base64," + base64.b64encode("沉浸滑出安全区守卫。".encode()).decode()],
+    )
+    page.evaluate(DROP_JS, "安全区.txt")
+    page.wait_for_timeout(700)
+    page.evaluate(
+        "() => { const s = document.documentElement.style;"
+        " s.setProperty('--safe-top','59px'); s.setProperty('--safe-bottom','34px'); }"
+    )
+    page.click("#btn-fullscreen")
+    # 点击后把鼠标挪到阅读区中央：滑出动画途中各栏会「路过」静止光标下，Chromium 对
+    # 布局变化重发合成 mouseover → hover 通道判为顶边呼出 → show-top 粘连（桌面既有
+    # 行为，鼠标移开 300ms 自动收回；触屏 hover:none 双通道全关不受影响）。
+    # 移开 + 等收回（HIDE_DELAY 300ms + 过渡 180ms + 余量）再断言滑出终态。
+    page.mouse.move(195, 420)
+    page.wait_for_timeout(800)
+    tb = rect(page, "#tab-bar")
+    check("S1 模拟刘海沉浸：标签栏全隐（滑出含安全区补偿，且非 display:none 假绿）",
+          tb["y"] + tb["h"] <= 0.5 and tb["h"] > 0, str(tb))
+    tp = rect(page, "#mobile-topbar")
+    check("S2 模拟刘海沉浸：顶条全隐", tp["y"] + tp["h"] <= 0.5 and tp["h"] > 0, str(tp))
+    page.mouse.click(195, 843)  # 轻点下缘呼出
+    page.wait_for_timeout(300)
+    sb = rect(page, "#status-bar")
+    check("S3 呼出的状态栏玻璃高度含安全区（≥文本+34）", sb["h"] >= 45, str(sb))
+    dk = rect(page, "#media-dock")
+    check("S3b 无媒体会话时坞仍隐藏（display:none，rect 全 0）", dk["h"] == 0 and dk["y"] == 0, str(dk))
+    page.context.close()
+
+    # S4/S5 桌面规则同源守卫：iPad 横屏桌面布局（inset-top≈24）走 #menu-bar/#toolbar/
+    # #tab-bar 桌面滑出补偿——同一漏算家族，独立断言
+    page = new_page(browser, 1000, 700)
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["桌面安全区.txt", "data:text/plain;base64," + base64.b64encode("桌面滑出安全区守卫。".encode()).decode()],
+    )
+    page.evaluate(DROP_JS, "桌面安全区.txt")
+    page.wait_for_timeout(700)
+    page.evaluate(
+        "() => { const s = document.documentElement.style;"
+        " s.setProperty('--safe-top','24px'); s.setProperty('--safe-bottom','20px'); }"
+    )
+    page.click("#btn-fullscreen")
+    page.mouse.move(500, 350)  # 鼠标挪离顶带：同 S1 注，等 show-top 粘连自愈再断言
+    page.wait_for_timeout(800)
+    mb = rect(page, "#menu-bar")
+    tw = rect(page, "#toolbar")
+    tb2 = rect(page, "#tab-bar")
+    check("S4 模拟 iPad 横屏沉浸：菜单栏全隐", mb["y"] + mb["h"] <= 0.5 and mb["h"] > 0, str(mb))
+    check("S5 模拟 iPad 横屏沉浸：工具栏与标签栏全隐（滑出含安全区补偿）",
+          tw["y"] + tw["h"] <= 0.5 and tb2["y"] + tb2["h"] <= 0.5 and tb2["h"] > 0, str(tw) + str(tb2))
+    page.context.close()
+
     page = new_page(browser, 1000, 700)
     check("D15 桌面无顶条无汉堡", (not vis(page, "#mobile-topbar")) and (not vis(page, "#btn-hamburger")), None)
     check("D16 桌面抽屉不可见", not drawer_open(page), None)

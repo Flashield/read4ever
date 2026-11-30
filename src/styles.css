@@ -4,6 +4,10 @@
   --toolbar-h: 36px;
   --status-bar-h: 24px;
   --mobile-topbar-h: 40px; /* 移动合并行高度（横屏体验优化：顶条+工具栏并一行，原 44） */
+  /* 刘海/小白条安全区：自定义属性包一层 env()，既作沉浸滑出算式的补偿项，
+     又让验收脚本可在无刘海的桌面浏览器里改写这两个变量模拟真机 inset 值 */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --reader-bg: #f5f0e0;
   --reader-text: #333333;
   --ui-bg: #2b2b2b;
@@ -45,7 +49,7 @@ body {
 /* 刘凹屏安全区（iOS 移植票 12）：viewport-fit=cover 下吃掉顶部与横屏左右 inset；
    桌面/无刘海环境 env() 恒为 0，高度还原原值零变化 */
 #menu-bar {
-  height: calc(var(--menu-bar-h) + env(safe-area-inset-top));
+  height: calc(var(--menu-bar-h) + var(--safe-top));
   display: flex;
   align-items: center;
   background: var(--ui-bg);
@@ -2240,8 +2244,10 @@ body.fs-immersive #menu-bar {
   transform: translateY(-100%);
 }
 
+/* 滑出补偿须含真实占位高度：菜单栏实际高度含 --safe-top（刘海机非 0），漏算会把
+   下方的工具栏/标签栏残留在屏内（iPhone 竖屏实测标签栏整条卡在刘海下——2026-11-30） */
 body.fs-immersive #toolbar {
-  transform: translateY(calc(-100% - var(--menu-bar-h)));
+  transform: translateY(calc(-100% - var(--menu-bar-h) - var(--safe-top)));
 }
 
 body.fs-immersive #tab-bar {
@@ -2249,7 +2255,7 @@ body.fs-immersive #tab-bar {
   z-index: 400;
   margin-left: 0;
   margin-right: 0;
-  transform: translateY(calc(-100% - var(--menu-bar-h) - var(--toolbar-h)));
+  transform: translateY(calc(-100% - var(--menu-bar-h) - var(--toolbar-h) - var(--safe-top)));
   transition: transform 0.18s;
 }
 
@@ -2474,16 +2480,19 @@ body.borderless .reader-content::-webkit-scrollbar {
   font-size: 12px;
   color: var(--ui-text);
 }
-/* 沉浸全屏：与状态栏同一套吸附机制（Task 4 再接入 fullscreen.ts 命中集合） */
+/* 沉浸全屏：与状态栏同一套吸附机制（Task 4 再接入 fullscreen.ts 命中集合）。
+   停靠位与滑出量均含 --safe-bottom：玻璃实际高度=24+安全区（iPad 横屏 20px），
+   漏算则坞滑入时下半截（含进度滑杆）藏进玻璃后、滑出时底部残条留在屏内
+   （2026-11-30 探针实证，移动端另有贴底接管特例见文件末移动块） */
 body.fs-immersive #media-dock {
   margin-left: 0;
   margin-right: 0;
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--status-bar-h);
+  bottom: calc(var(--status-bar-h) + var(--safe-bottom));
   z-index: 400;
-  transform: translateY(calc(100% + var(--status-bar-h)));
+  transform: translateY(calc(100% + var(--status-bar-h) + var(--safe-bottom)));
   transition: transform 0.18s;
 }
 body.fs-immersive.show-bottom #media-dock {
@@ -2863,9 +2872,9 @@ body.platform-touch .panel-left .panel-resize.at-right {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
+    height: calc(var(--mobile-topbar-h) + var(--safe-top));
     padding: 0 8px;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--safe-top);
     padding-left: calc(8px + env(safe-area-inset-left));
     padding-right: calc(8px + env(safe-area-inset-right));
     background: rgba(43, 43, 43, 0.6);
@@ -3073,7 +3082,7 @@ body.platform-touch .panel-left .panel-resize.at-right {
     z-index: 300;
     height: auto;
     padding-top: 3px;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-bottom);
     background: rgba(43, 43, 43, 0.55);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
@@ -3091,6 +3100,16 @@ body.platform-touch .panel-left .panel-resize.at-right {
     right: 0;
     bottom: 0;
     z-index: 310;
+  }
+
+  /* 沉浸态同案：坞轻点下缘呼出后贴屏底、盖过浮层玻璃（z 410 > 沉浸状态栏 400）。
+     基础规则 bottom:var(--status-bar-h)=24px 是桌面玻璃高度，移动端玻璃实际高
+     「文本+边距+--safe-bottom」（iPhone 竖屏实测 54px>24px），坞按旧位滑入时进度
+     滑杆 100% 藏在玻璃后（2026-11-30 探针实证）；贴底接管后滑杆可见。隐藏/滑入
+     机制（translateY 全量滑出、show-bottom 归零）沿用基础规则不变 */
+  body.fs-immersive #media-dock {
+    bottom: 0;
+    z-index: 410;
   }
 
   /* 插件工具条移动端压缩（约39→约35px，横屏体验优化） */
@@ -3113,7 +3132,7 @@ body.platform-touch .panel-left .panel-resize.at-right {
   }
 
   body.fs-immersive #tab-bar {
-    transform: translateY(calc(-100% - var(--mobile-topbar-h)));
+    transform: translateY(calc(-100% - var(--mobile-topbar-h) - var(--safe-top)));
   }
 
   body.fs-immersive.show-top #mobile-topbar {

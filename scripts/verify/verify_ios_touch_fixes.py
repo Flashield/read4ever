@@ -268,11 +268,38 @@ with sync_playwright() as p:
     # 轻点下缘：媒体坞随状态栏一并呼出（show-bottom）
     page.mouse.click(195, 843)  # 竖屏 390×844：底缘 28px 条带
     page.wait_for_timeout(300)
-    check("T20b 轻点下缘呼出底栏（媒体坞滑入）",
+    check("T20b 轻点下缘呼出底栏（媒体坞滑入；移动端贴底接管 bottom=视口底，故取 ≤）",
           page.evaluate("() => document.body.classList.contains('show-bottom')")
           and page.evaluate(
-              "() => document.getElementById('media-dock').getBoundingClientRect().bottom < innerHeight"
+              "() => document.getElementById('media-dock').getBoundingClientRect().bottom <= innerHeight"
           ), None)
+    # 模拟刘海机安全区（桌面 env() 恒 0，改写 :root 变量）：竖屏 59/34——
+    # 回归 2026-11-30 探针定案：标签栏滑出漏算安全区整条残留刘海下；媒体坞滑入位
+    # bottom=24px 是桌面玻璃高度，移动端玻璃实际 54px，滑杆 100% 藏进玻璃后。
+    # 修复=滑出补偿含 --safe-top + 沉浸坞贴底接管（z 410>玻璃 400）。
+    page.evaluate(
+        "() => { const s = document.documentElement.style;"
+        " s.setProperty('--safe-top','59px'); s.setProperty('--safe-bottom','34px'); }"
+    )
+    page.mouse.click(195, 843)  # 再呼出底缘（上一次呼出可能已过 2500ms 自动收回）
+    page.wait_for_timeout(300)
+    dock2 = page.evaluate(
+        """() => { const d = document.getElementById('media-dock');
+             const b = d.getBoundingClientRect();
+             const e = d.querySelector('.md-progress');
+             let hit = false;
+             if (e) { const hb = e.getBoundingClientRect();
+               const el = document.elementFromPoint(hb.left + hb.width / 2, hb.top + hb.height / 2);
+               hit = !!el && (el === e || e.contains(el)); }
+             const tb = document.getElementById('tab-bar').getBoundingClientRect();
+             return { bottom: b.bottom, ih: innerHeight, hit, tabBottom: tb.bottom, tabH: tb.height }; }"""
+    )
+    check("T20c 模拟刘海：坞贴底接管（bottom=视口底）",
+          abs(dock2["bottom"] - dock2["ih"]) < 1, dock2)
+    check("T20d 模拟刘海：进度滑杆可点中（画在玻璃上层，elementFromPoint 命中滑杆）",
+          dock2["hit"] is True, dock2)
+    check("T20e 模拟刘海：标签栏全隐（滑出含安全区补偿，且非 display:none 假绿）",
+          dock2["tabBottom"] <= 0.5 and dock2["tabH"] > 0, dock2)
     # 轻点顶缘呼出顶条：插件条与顶条同落顶带但被顶条盖住（顶条 z-400 > 宿主容器 z-300，
     # 桌面沉浸同款层序）——触屏插件视图的沉浸出口改走汉堡抽屉（与文字视图一致；
     # 曾依赖常显插件条 ⛶，已随「沉浸即藏」统一），此前的顶缘让位热区规则随之撤销
