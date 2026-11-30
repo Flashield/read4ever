@@ -8,6 +8,36 @@
     <script type="module" src="/src/main.ts" defer></script>
   </head>
   <body>
+    <!-- Lucide 图标 sprite（ISC 许可，lucide-static v0.469.0 内联拷贝；视觉现代化一期 Q11）：
+         <use href="#i-*"> 引用，currentColor 随主题染色；数据区 emoji（文件夹树/列表等）不在此列。
+         新增图标：从 lucide-static 对应 SVG 拷内部元素成 <symbol> -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
+      <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol>
+      <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M12 10v6" /> <path d="M9 13h6" /> <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" /></symbol>
+      <symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" /></symbol>
+      <symbol id="i-book-marked" viewBox="0 0 24 24"><path d="M10 2v8l3-3 3 3V2" /> <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14" /> <path d="M12 6v14" /> <path d="M8 8v12" /> <path d="M4 4v16" /></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol>
+      <symbol id="i-align-left" viewBox="0 0 24 24"><path d="M15 12H3" /> <path d="M17 18H3" /> <path d="M21 6H3" /></symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5" /> <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></symbol>
+      <symbol id="i-arrow-down-to-line" viewBox="0 0 24 24"><path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" /></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12" /> <line x1="4" x2="20" y1="6" y2="6" /> <line x1="4" x2="20" y1="18" y2="18" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></symbol>
+      <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></symbol>
+      <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+      <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" /></symbol>
+      <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /> <path d="m7.5 4.27 9 5.15" /></symbol>
+    </svg>
+
     <!-- 顶部菜单栏 -->
     <div id="menu-bar">
       <div class="menu-item" data-menu="file">文件(F)</div>
@@ -20,36 +50,36 @@
 
     <!-- 移动端紧凑顶条（票 16 D8）：汉堡展开全屏菜单抽屉；桌面 display:none -->
     <div id="mobile-topbar">
-      <button class="tb-btn" id="btn-hamburger" title="菜单">☰</button>
+      <button class="tb-btn" id="btn-hamburger" title="菜单"><svg class="icon"><use href="#i-menu" /></svg></button>
       <span id="mobile-title">未打开文件</span>
     </div>
 
     <!-- 工具栏 -->
     <div id="toolbar">
-      <button class="tb-btn" id="btn-open" title="打开文件 (Ctrl+O)">📖</button>
-      <button class="tb-btn" id="btn-folder" title="添加文件夹 (Ctrl+Shift+O)">📁</button>
-      <button class="tb-btn" id="btn-smb" title="浏览 SMB 远程共享 (Ctrl+Alt+O)">🌐</button>
-      <button class="tb-btn" id="btn-prev-file" title="上一个文件">◀</button>
-      <button class="tb-btn" id="btn-next-file" title="下一个文件">▶</button>
+      <button class="tb-btn" id="btn-open" title="打开文件 (Ctrl+O)"><svg class="icon"><use href="#i-book-open" /></svg></button>
+      <button class="tb-btn" id="btn-folder" title="添加文件夹 (Ctrl+Shift+O)"><svg class="icon"><use href="#i-folder-plus" /></svg></button>
+      <button class="tb-btn" id="btn-smb" title="浏览 SMB 远程共享 (Ctrl+Alt+O)"><svg class="icon"><use href="#i-globe" /></svg></button>
+      <button class="tb-btn" id="btn-prev-file" title="上一个文件"><svg class="icon"><use href="#i-chevron-left" /></svg></button>
+      <button class="tb-btn" id="btn-next-file" title="下一个文件"><svg class="icon"><use href="#i-chevron-right" /></svg></button>
       <span class="tb-sep"></span>
-      <button class="tb-btn" id="btn-scroll" title="滚屏/播放 (Space)：文本滚屏，图片/视频播放切换">▶|</button>
+      <button class="tb-btn" id="btn-scroll" title="滚屏/播放 (Space)：文本滚屏，图片/视频播放切换"><svg class="icon"><use href="#i-play" /></svg></button>
       <span class="tb-speed-label" id="speed-label" title="点击精确设置滚屏速度">速度:135px/s</span>
       <span class="tb-sep"></span>
-      <button class="tb-btn" id="btn-page-mode" title="页模式翻页">📄</button>
-      <button class="tb-btn" id="btn-find" title="查找 (Ctrl+F)">🔍</button>
-      <button class="tb-btn" id="btn-keyword" title="关键词检索与统计 (Ctrl+K)">🔑</button>
-      <button class="tb-btn" id="btn-bookmark" title="添加书签 (Ctrl+B)">🔖</button>
-      <button class="tb-btn" id="btn-bookmark-list" title="书签列表">📑</button>
-      <button class="tb-btn" id="btn-bookshelf" title="收藏书架 (Ctrl+Shift+S)">📚</button>
-      <button class="tb-btn" id="btn-history" title="历史记录">📋</button>
+      <button class="tb-btn" id="btn-page-mode" title="页模式翻页"><svg class="icon"><use href="#i-file-text" /></svg></button>
+      <button class="tb-btn" id="btn-find" title="查找 (Ctrl+F)"><svg class="icon"><use href="#i-search" /></svg></button>
+      <button class="tb-btn" id="btn-keyword" title="关键词检索与统计 (Ctrl+K)"><svg class="icon"><use href="#i-key-round" /></svg></button>
+      <button class="tb-btn" id="btn-bookmark" title="添加书签 (Ctrl+B)"><svg class="icon"><use href="#i-bookmark" /></svg></button>
+      <button class="tb-btn" id="btn-bookmark-list" title="书签列表"><svg class="icon"><use href="#i-book-marked" /></svg></button>
+      <button class="tb-btn" id="btn-bookshelf" title="收藏书架 (Ctrl+Shift+S)"><svg class="icon"><use href="#i-library" /></svg></button>
+      <button class="tb-btn" id="btn-history" title="历史记录"><svg class="icon"><use href="#i-history" /></svg></button>
       <span class="tb-sep"></span>
-      <button class="tb-btn" id="btn-reorder" title="重新排版 (F5)">📝</button>
+      <button class="tb-btn" id="btn-reorder" title="重新排版 (F5)"><svg class="icon"><use href="#i-align-left" /></svg></button>
       <button class="tb-btn" id="btn-simp-trad" title="简/繁切换">简</button>
       <button class="tb-btn" id="btn-dual-page" title="双页模式">双</button>
-      <button class="tb-btn" id="btn-fullscreen" title="全屏 (F11)">⛶</button>
-      <button class="tb-btn" id="btn-on-top" title="窗口置顶：从不 (Alt+T)">🔓</button>
+      <button class="tb-btn" id="btn-fullscreen" title="全屏 (F11)"><svg class="icon"><use href="#i-maximize" /></svg></button>
+      <button class="tb-btn" id="btn-on-top" title="窗口置顶：从不 (Alt+T)"><svg class="icon"><use href="#i-pin" /></svg></button>
       <span class="tb-sep"></span>
-      <button class="tb-btn" id="btn-hide" title="隐藏到托盘(T)">📥</button>
+      <button class="tb-btn" id="btn-hide" title="隐藏到托盘(T)"><svg class="icon"><use href="#i-arrow-down-to-line" /></svg></button>
       <span class="tb-spacer"></span>
       <span class="tb-info" id="file-info">未打开文件</span>
     </div>
@@ -63,7 +93,7 @@
     <div id="menu-drawer" class="hidden">
       <div class="drawer-header">
         <span>菜单</span>
-        <button id="drawer-close" title="关闭">✕</button>
+        <button id="drawer-close" title="关闭" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="drawer-tabs" id="drawer-tabs"></div>
       <div class="drawer-body" id="drawer-body"></div>
@@ -106,14 +136,14 @@
       <button id="find-prev-btn">上一个</button>
       <button id="find-next-btn">下一个</button>
       <span id="find-count"></span>
-      <button id="find-close">✕</button>
+      <button id="find-close" aria-label="关闭查找"><svg class="icon"><use href="#i-x" /></svg></button>
     </div>
 
     <!-- 文件夹侧栏（左侧）：本地 / SMB 远程 两个标签页 -->
     <div id="folder-panel" class="side-panel panel-left hidden">
       <div class="panel-header">
         <span>文件夹</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="lp-tabs">
         <button id="lptab-local" class="lp-tab active" type="button">本地</button>
@@ -121,12 +151,12 @@
       </div>
       <div id="folder-local" class="lp-pane">
         <div class="folder-toolbar">
-          <button id="folder-pick">📂 添加文件夹</button>
+          <button id="folder-pick"><svg class="icon"><use href="#i-folder-open" /></svg>添加文件夹</button>
           <span id="folder-path" title="">未选择文件夹</span>
         </div>
         <!-- 原地文件（票 15，仅移动端显示）：Files.app「用 Read4Ever 打开」的文件，与书库并列 -->
         <div id="folder-inplace" class="folder-inplace">
-          <div class="folder-inplace-head">📍 原地文件<span id="folder-inplace-count"></span></div>
+          <div class="folder-inplace-head"><svg class="icon"><use href="#i-map-pin" /></svg>原地文件<span id="folder-inplace-count"></span></div>
           <div id="folder-inplace-list" class="folder-list"></div>
         </div>
         <div id="folder-tree" class="folder-tree"></div>
@@ -135,7 +165,7 @@
             <input type="checkbox" id="folder-recursive" /> 含子目录
           </label>
           <input type="text" id="folder-filter" placeholder="过滤文件名…" />
-          <button id="folder-refresh" title="刷新">🔄</button>
+          <button id="folder-refresh" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh-cw" /></svg></button>
         </div>
         <div id="folder-list-head"><span id="folder-list-count"></span></div>
         <div id="folder-list" class="folder-list"></div>
@@ -159,7 +189,7 @@
             <option value="5">5 层</option>
           </select>
           <input type="text" id="smb-filter" placeholder="过滤文件名…" />
-          <button id="smb-refresh" title="刷新">🔄</button>
+          <button id="smb-refresh" title="刷新" aria-label="刷新"><svg class="icon"><use href="#i-refresh-cw" /></svg></button>
         </div>
         <div id="smb-list-head"><span id="smb-list-count"></span></div>
         <div id="smb-list" class="folder-list"></div>
@@ -170,11 +200,11 @@
     <div id="plugin-panel" class="side-panel hidden">
       <div class="panel-header">
         <span>插件管理</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="panel-body" id="plugin-list"></div>
       <div class="panel-footer plugin-panel-footer">
-        <button id="plugin-install-btn" title="从 .rbplugin 插件包安装（zip 格式，含 manifest.json 与入口 main.js）">📦 安装插件…</button>
+        <button id="plugin-install-btn" title="从 .rbplugin 插件包安装（zip 格式，含 manifest.json 与入口 main.js）"><svg class="icon"><use href="#i-package" /></svg>安装插件…</button>
       </div>
     </div>
 
@@ -182,7 +212,7 @@
     <div id="bookmark-panel" class="side-panel hidden">
       <div class="panel-header">
         <span>书签</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="panel-body" id="bookmark-list"></div>
       <div class="panel-footer">
@@ -195,7 +225,7 @@
     <div id="bookshelf-panel" class="side-panel hidden">
       <div class="panel-header">
         <span>收藏书架</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="shelf-bar" id="bookshelf-shelf-bar"></div>
       <div class="bs-filter">
@@ -213,7 +243,7 @@
     <div id="history-panel" class="side-panel hidden">
       <div class="panel-header">
         <span>历史记录</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="panel-body" id="history-list"></div>
       <div class="panel-footer">
@@ -225,7 +255,7 @@
     <div id="theme-panel" class="side-panel hidden">
       <div class="panel-header">
         <span>外观方案</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="panel-body">
         <div class="setting-group">
@@ -277,11 +307,11 @@
     <div id="keyword-panel" class="side-panel hidden">
       <div class="panel-header">
         <span>关键词检索</span>
-        <button class="panel-close">✕</button>
+        <button class="panel-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
       </div>
       <div class="kw-toolbar">
         <select id="kw-group-select" title="选择关键词组"></select>
-        <button id="kw-rename-btn" title="重命名当前组">✎</button>
+        <button id="kw-rename-btn" title="重命名当前组"><svg class="icon"><use href="#i-pencil" /></svg></button>
         <button id="kw-group-add" title="新建关键词组">＋组</button>
         <button id="kw-group-del" title="删除当前组（需二次确认）">－组</button>
       </div>
@@ -305,7 +335,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <span>局部编辑</span>
-          <button id="edit-close">✕</button>
+          <button id="edit-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
         </div>
         <textarea id="edit-textarea" rows="5"></textarea>
         <div class="modal-footer">
@@ -318,7 +348,7 @@
     <!-- 设置中心弹窗 -->
     <div id="settings-modal" class="modal hidden">
       <div class="modal-content">
-        <div class="modal-header"><span>设置</span><button id="settings-close">✕</button></div>
+        <div class="modal-header"><span>设置</span><button id="settings-close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button></div>
         <div class="modal-body settings-body">
           <div class="settings-group">
             <div class="settings-group-title">文件与标签页</div>

@@ -303,6 +303,53 @@ body {
   white-space: nowrap;
 }
 
+/* ===== SVG 图标（视觉现代化一期 Q11）=====
+   内联 sprite + <use> 引用，currentColor 随主题染色；fill/stroke 为可继承呈现属性，
+   会穿透 <use> 的 shadow 树（symbol 内 fill="currentColor" 的微圆如钥匙孔不受影响）。
+   数据区 emoji（文件夹树/列表等 TS 动态生成）不在替换范围（Q7 A，全量替换见 issue #24） */
+.icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  vertical-align: -0.2em;
+}
+
+/* 非弹性容器的行内图标靠 margin/vertical-align 对齐（tb-btn/panel-header 等弹性容器靠 gap） */
+
+.folder-toolbar .icon,
+.folder-listbar .icon,
+.plugin-panel-footer .icon {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+}
+
+.folder-inplace-head .icon {
+  width: 12px;
+  height: 12px;
+  margin-right: 3px;
+}
+
+.panel-close .icon,
+#drawer-close .icon,
+#find-close .icon,
+#edit-close .icon,
+#settings-close .icon,
+.kw-toolbar .icon {
+  width: 13px;
+  height: 13px;
+}
+
+#btn-hamburger .icon {
+  width: 18px;
+  height: 18px;
+}
+
 /* ========== 阅读区 ========== */
 #reader-container {
   flex: 1;
