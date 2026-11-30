@@ -52,6 +52,7 @@ function defaultStore(): StoreData {
       keepAwake: true,
       playBorderless: false, // 播放/滚屏开始时自动进入无边框模式
       pauseKeepBorderless: false, // 暂停时保持无边框模式（真实结束仍自动退出还原）
+      playLandscapeImmersive: true, // 移动端横屏播放自动全屏沉浸（回竖屏还原）
       playOnTop: false, // 旧双开关残留：仅供迁移读取
       onTopMode: "never", // 窗口置顶三态："never" | "play" | "always"
       activeKeywordGroupId: "",
@@ -748,6 +749,67 @@ function onPlaybackToggled(): void {
     }
   }
   // 播放置顶的停止还原由 startOnTopWatch 延时确认兜底（与无边框同款）
+  syncLandscapeImmersive(); // 横屏+播放中条件可能刚成立（横屏中开始播放也触发）
+}
+
+/* ========== 横屏自动全屏（设置 playLandscapeImmersive，仅移动端，横屏体验优化）==========
+   移动端+横屏+播放中三条件同时成立即自动进无边框（复用现有沉浸机制与播放联动路径：
+   暂停即退/播完由 startPlaybackWatch 兜底退出/文末 onPageEnd 退出均自动覆盖）。
+   回竖屏只回收联动自己进入的无边框（手动开的沉浸不受方向影响）；横屏中用户手动退出
+  （双击/全屏按钮/Esc——播放仍在即判手动）后本轮横屏不再自动拉回，转回竖屏解除防拉锯。
+   桌面（isMobile=false）整段沉默，playBorderless 语义不变。 */
+let landscapeAutoActive = false; // 当前无边框由横屏联动进入（方向回收的依据）
+let landscapeSuppress = false; // 本轮横屏手动退出后不再自动拉回
+let landscapeToasted = false; // 首次自动进入提示退出手势（每会话一次，不逐次打扰）
+
+/** 横屏联动诉求：设置开 + 移动端 + 横屏 + 播放中（GLOSSARY 播放统称口径，isPlaying 同 playBorderless） */
+function landscapeImmersiveWanted(): boolean {
+  return (
+    state.store.settings.playLandscapeImmersive &&
+    isMobile() &&
+    window.matchMedia("(orientation: landscape)").matches &&
+    isPlaying()
+  );
+}
+
+function syncLandscapeImmersive(): void {
+  if (!isMobile()) return;
+  if (!window.matchMedia("(orientation: landscape)").matches) {
+    // 回竖屏：只回收联动进入的无边框；防拉锯解除
+    if (landscapeAutoActive && fullscreen.isBorderless()) void toggleBorderless();
+    landscapeAutoActive = false;
+    landscapeSuppress = false;
+    return;
+  }
+  if (landscapeSuppress || fullscreen.isImmersive()) return;
+  if (landscapeImmersiveWanted()) {
+    landscapeAutoActive = true;
+    void fullscreen.enterBorderless(); // 免 app.toggleBorderless 的桌面文案 toast
+    if (!landscapeToasted) {
+      landscapeToasted = true;
+      toast("横屏全屏：双击退出，回竖屏还原");
+    }
+  }
+}
+
+/** 沉浸态变化的对账（rb-fullscreen-changed）：联动期间沉浸被退出时区分手动与自然——
+ *  播放仍在＝手动退出（防拉锯）；播放已停＝暂停/播完的自然退出（既有路径负责，仅清标志）。
+ *  联动自身的 enter/exit 在置位/清位后触发本事件，不会误伤 */
+function onFullscreenChangedForLandscape(): void {
+  if (!landscapeAutoActive || fullscreen.isImmersive()) return;
+  landscapeAutoActive = false;
+  if (isPlaying()) landscapeSuppress = true;
+}
+
+/** 设置面板开关即时生效（开启时若已横屏+播放中立即进入） */
+export function onLandscapeSettingChanged(): void {
+  syncLandscapeImmersive();
+}
+
+function startLandscapeImmersive(): void {
+  window.matchMedia("(orientation: landscape)").addEventListener("change", syncLandscapeImmersive);
+  document.addEventListener("rb-fullscreen-changed", onFullscreenChangedForLandscape);
+  syncLandscapeImmersive(); // 启动即横屏+自动恢复播放的兜底
 }
 
 /* 无边框×播放兜底监视：仅无边框期间生效。播放态 true→false 后延时确认，
@@ -1463,7 +1525,12 @@ export function updateUI(): void {
     if (fileInfo) fileInfo.textContent = topName ? `${topName}${modifiedMark}` : "未打开文件";
   }
   const speedLabel = document.getElementById("speed-label");
-  if (speedLabel) speedLabel.textContent = `速度:${reader.getSpeed()}px/s`;
+  if (speedLabel)
+    // 合并顶条内写紧凑文案（横屏体验优化：40px 行内放不下完整「速度:135px/s」），桌面原样
+    speedLabel.textContent =
+      speedLabel.parentElement?.id === "mobile-topbar"
+        ? `⚡${reader.getSpeed()}`
+        : `速度:${reader.getSpeed()}px/s`;
   // 移动端紧凑顶条标题与工具栏文件名同源（票 16 D8）
   const mobileTitle = document.getElementById("mobile-title");
   if (mobileTitle && fileInfo) mobileTitle.textContent = fileInfo.textContent;
@@ -1641,6 +1708,7 @@ export async function boot(): Promise<void> {
   startReadTicker();
   startPlaybackWatch();
   startOnTopWatch();
+  startLandscapeImmersive(); // 横屏自动全屏（移动端）：方向监听 + 沉浸态对账 + 启动兜底
 
   window.addEventListener("beforeunload", () => persistNow());
   // iOS 无可靠 beforeunload（杀进程不触发）：退后台时立即落盘（票 14），

@@ -339,4 +339,35 @@ export function initMenubar(): void {
   document.getElementById("btn-hamburger")?.addEventListener("click", () => openMenuDrawer());
   document.getElementById("drawer-close")?.addEventListener("click", () => closeMenuDrawer());
   document.addEventListener("rb-escape", () => closeMenuDrawer());
+
+  /* ========== 移动合并行（横屏体验优化）========== */
+  applyMergedBar();
+  MERGE_MQ.addEventListener("change", applyMergedBar);
+}
+
+/* ========== 移动合并行：顶条+工具栏并成一行（横屏体验优化）==========
+   6 个核心入口按移动布局断点移入 #mobile-topbar（断点与 styles.css 移动块同一口径：
+   宽<768 或 高<600；窄桌面窗口同受影响，与布局范式判定一致）。按钮元素移动复用
+   不复制（menubar 的 ID 绑定在 initMenubar 时已挂好，移动不脱落），桌面恢复时按
+   记下的原锚点插回原位，桌面工具栏顺序与外观零变化。速度标签在顶条内由
+   app.updateUI 写紧凑文案（⚡135，见 app.ts）。 */
+const MERGE_MQ = window.matchMedia("(max-width: 767.98px), (max-height: 599.98px)");
+const MERGE_IDS = ["btn-open", "btn-scroll", "speed-label", "btn-find", "btn-bookmark", "btn-fullscreen"];
+const mergeAnchors = new Map<string, ChildNode | null>();
+
+function applyMergedBar(): void {
+  const bar = document.getElementById("mobile-topbar");
+  if (!bar) return;
+  for (const id of MERGE_IDS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (MERGE_MQ.matches) {
+      if (!mergeAnchors.has(id)) mergeAnchors.set(id, el.nextSibling); // 原锚点只记首次
+      bar.appendChild(el); // 顶条内顺序即数组序：打开/播放/速度/查找/书签/全屏
+    } else if (mergeAnchors.has(id)) {
+      const anchor = mergeAnchors.get(id) ?? null;
+      (anchor ? anchor.parentElement : el.parentElement)?.insertBefore(el, anchor);
+    }
+  }
+  app.updateUI(); // 速度文案随位置切换（顶条内写 ⚡ 紧凑形式）
 }

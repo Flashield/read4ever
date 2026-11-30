@@ -2,9 +2,13 @@
 """移动布局与汉堡菜单抽屉（票 16）—— 浏览器验收。用法：先起**全新**的 dev 服务器（见 README），
 再 `python3 -I scripts/verify/verify_mobile_layout.py`。全部 PASS 退出码 0。
 
-覆盖（5 接缝）：①断点=尺寸双条件矩阵（D7）；②抽屉桌面专属项过滤（D8）；
+覆盖（6 接缝）：①断点=尺寸双条件矩阵（D7）；②抽屉桌面专属项过滤（D8）；
 ③欢迎文案按平台；④抽屉交互（开/组切换/执行即收/✕/Esc）；⑤移动布局要素
-（菜单栏隐/顶条/工具栏精简/面板全屏 overlay/输入框≥16px/overscroll/margin 清零）。"""
+（菜单栏隐/合并顶条/浮层状态栏/面板全屏 overlay/输入框≥16px/overscroll/margin 清零）；
+⑥横屏自动全屏联动（播放中转横屏自动进、手动退出防拉锯、回竖屏还原）。
+横屏体验优化（2026-11-30）：顶条+工具栏合并行 40px、六核心按钮移入、
+状态栏浮层毛玻璃、插件条触屏沉浸也藏（另见 verify_ios_touch_fixes.py）。"""
+import base64
 import sys
 from playwright.sync_api import sync_playwright
 
@@ -13,6 +17,18 @@ MOBILE_UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 )
+
+# mock 合成投放（与 verify_ios_touch_fixes.py 同款；单文件无多文件合并坑）
+DROP_JS = """
+(name) => {
+  const dt = new DataTransfer();
+  dt.items.add(new File(["x"], name));
+  const opts = { bubbles: true, cancelable: true, dataTransfer: dt };
+  document.dispatchEvent(new DragEvent("dragenter", opts));
+  document.dispatchEvent(new DragEvent("dragover", opts));
+  document.dispatchEvent(new DragEvent("drop", opts));
+}
+"""
 
 results = []
 
@@ -86,16 +102,36 @@ with sync_playwright() as p:
     page = new_page(browser, 390, 844, MOBILE_UA)
     hide_on_mobile = ["#btn-smb", "#btn-page-mode", "#btn-keyword", "#btn-bookmark-list",
                       "#btn-bookshelf", "#btn-history", "#btn-reorder", "#btn-simp-trad",
-                      "#btn-dual-page", "#btn-on-top", "#btn-hide"]
-    keep_on_mobile = ["#btn-open", "#btn-folder", "#btn-prev-file", "#btn-next-file",
-                      "#btn-scroll", "#speed-label", "#btn-find", "#btn-bookmark", "#btn-fullscreen"]
-    check("L1 桌面专属/窄屏无用按钮隐藏", all(not vis(page, s) for s in hide_on_mobile),
+                      "#btn-dual-page", "#btn-on-top", "#btn-hide",
+                      "#btn-folder", "#btn-prev-file", "#btn-next-file", "#file-info"]
+    keep_on_mobile = ["#btn-open", "#btn-scroll", "#speed-label", "#btn-find",
+                      "#btn-bookmark", "#btn-fullscreen"]
+    check("L1 桌面专属/抽屉可达/手势可达按钮隐藏", all(not vis(page, s) for s in hide_on_mobile),
           str([s for s in hide_on_mobile if vis(page, s)]))
-    check("L2 精简后核心按钮保留", all(vis(page, s) for s in keep_on_mobile),
+    check("L2 合并行六核心按钮保留", all(vis(page, s) for s in keep_on_mobile),
           str([s for s in keep_on_mobile if not vis(page, s)]))
-    tb = rect(page, "#toolbar")
-    tb_scrollw = page.evaluate("() => document.getElementById('toolbar').scrollWidth")
-    check("L3 工具栏无横向溢出", tb["w"] >= tb_scrollw, f"rect={tb} scrollW={tb_scrollw}")
+    tb = rect(page, "#mobile-topbar")
+    tb_scrollw = page.evaluate("() => document.getElementById('mobile-topbar').scrollWidth")
+    check("L3 合并顶条无横向溢出", tb["w"] >= tb_scrollw, f"rect={tb} scrollW={tb_scrollw}")
+
+    # 合并行（横屏体验优化）：按钮真在顶条内（移动复用非复制）、速度紧凑文案
+    in_bar = page.evaluate(
+        """() => ['btn-open','btn-scroll','speed-label','btn-find','btn-bookmark','btn-fullscreen']
+             .map((s) => document.getElementById(s)?.parentElement?.id === 'mobile-topbar')"""
+    )
+    check("L12 六核心按钮移入顶条（DOM 移动复用）", all(in_bar), str(in_bar))
+    sp = page.inner_text("#speed-label")
+    check("L17 速度标签顶条内紧凑文案", sp.startswith("⚡"), sp)
+
+    # 状态栏浮层毛玻璃（横屏体验优化）：fixed 贴底 + blur + 删「文件:」+ 阅读区到屏幕底
+    sb_pos = page.evaluate("() => getComputedStyle(document.getElementById('status-bar')).position")
+    blur = page.evaluate("() => getComputedStyle(document.getElementById('status-bar')).backdropFilter")
+    sb = rect(page, "#status-bar")
+    rc = rect(page, "#reader-container")
+    check("L13 状态栏浮层 fixed 贴底", sb_pos == "fixed" and sb["y"] + sb["h"] >= 843, f"pos={sb_pos} rect={sb}")
+    check("L14 状态栏毛玻璃 blur", "blur" in blur, blur)
+    check("L15 「文件:」移动端隐藏", not vis(page, "#status-file"), None)
+    check("L16 阅读区延伸到屏幕底（省状态栏槽）", abs(rc["y"] + rc["h"] - 844) < 1, str(rc))
 
     # 输入框 ≥16px（防 iOS 聚焦缩放）
     for sel in ["#find-input", "#bookmark-desc", "#folder-filter"]:
@@ -209,6 +245,70 @@ with sync_playwright() as p:
     page.click("#drawer-close")
     page.wait_for_timeout(150)
     check("M29 ✕ 关抽屉", not drawer_open(page), None)
+    page.context.close()
+
+    # ===== 接缝⑥：横屏自动全屏联动（横屏体验优化）=====
+    page = new_page(browser, 390, 844, MOBILE_UA)
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["横屏.txt", "data:text/plain;base64," + base64.b64encode("横屏自动全屏验收文本。".encode()).decode()],
+    )
+    page.evaluate(DROP_JS, "横屏.txt")
+    page.wait_for_timeout(700)
+    tabh = rect(page, "#tab-bar")
+    check("X0 标签栏压缩到 28px", abs(tabh["h"] - 28) < 1, str(tabh))
+
+    # 新设置默认开：抽屉 → 工具 → 设置…，勾选框应勾上
+    page.click("#btn-hamburger")
+    page.wait_for_timeout(200)
+    page.click("#drawer-tabs .drawer-tab:nth-child(4)")  # 工具
+    page.wait_for_timeout(150)
+    page.click("#drawer-body .dropdown-item:has-text('设置…')")
+    page.wait_for_timeout(300)
+    chk = page.evaluate("() => { const el = document.getElementById('set-play-landscape-immersive'); return el ? el.checked : null; }")
+    check("X9 横屏自动全屏设置默认开", chk is True, chk)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+
+    # 竖屏播放：不自动全屏（顶条内播放按钮，顺带验证移动复用后绑定有效）
+    page.click("#btn-scroll")
+    page.wait_for_timeout(300)
+    check("X1 播放进行中（滚屏）",
+          page.evaluate("() => document.getElementById('btn-scroll').classList.contains('active')"), None)
+    check("X2 竖屏播放不自动全屏",
+          not page.evaluate("() => document.body.classList.contains('borderless')"), None)
+
+    # 转横屏（播放中）：自动进入沉浸（复用无边框路径），顶条滑出
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_timeout(500)
+    check("X3 横屏自动全屏（borderless+immersive）",
+          page.evaluate("() => document.body.classList.contains('borderless')")
+          and page.evaluate("() => document.body.classList.contains('fs-immersive')"), None)
+    check("X4 顶条滑出（含六核心按钮整行隐藏）",
+          page.evaluate("() => getComputedStyle(document.getElementById('mobile-topbar')).transform")
+          not in ("none", "matrix(1, 0, 0, 1, 0, 0)"), None)
+
+    # 手动退出（Esc=手动出口）：播放仍在 → 防拉锯，本轮横屏不再拉回
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("X5 手动退出沉浸",
+          not page.evaluate("() => document.body.classList.contains('fs-immersive')"), None)
+    page.wait_for_timeout(800)
+    check("X6 防拉锯：播放中手动退出不再自动进入",
+          not page.evaluate("() => document.body.classList.contains('fs-immersive')"), None)
+
+    # 转竖屏再转横屏：防拉锯解除，重新自动进入；回竖屏联动退出还原
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(300)
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_timeout(500)
+    check("X7 转竖屏再转横屏恢复自动进入",
+          page.evaluate("() => document.body.classList.contains('fs-immersive')"), None)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(500)
+    check("X8 回竖屏自动还原",
+          not page.evaluate("() => document.body.classList.contains('fs-immersive')")
+          and not page.evaluate("() => document.body.classList.contains('borderless')"), None)
     page.context.close()
 
     page = new_page(browser, 1000, 700)

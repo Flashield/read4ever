@@ -5,7 +5,8 @@
 覆盖：①抽屉子菜单递归平铺（二级项如「滚动方向」此前是无动作死行，点了只关抽屉）；
 ②视频/图片媒体画面点按=播放/停止（触屏；图片保留双击缩放优先）；
 ③触屏沉浸全屏：热区轻点呼出+自动收回（此前触屏热区被禁、文字视图零出口）、
-媒体坞保持底部吸附（此前 static 排到视频上方）；④桌面回归守卫（热区仍纯 hover 语义）。
+插件工具条与媒体坞沉浸即藏（横屏体验优化：此前触屏特意常显，轻点上/下缘呼出）；
+④桌面回归守卫（热区仍纯 hover 语义）。
 """
 import base64
 import sys
@@ -123,6 +124,11 @@ def status_display(page):
 
 
 VIDEO_B64 = base64.b64encode(open("/tmp/r4e-fixtures/tap.webm", "rb").read()).decode()
+# 夹具生成（/tmp 清理后重造；需带 libvpx 的 ffmpeg，系统 ffmpeg 缺编解码器时可用
+# imageio-ffmpeg 自带的：uv run --with imageio-ffmpeg python3 -c "import imageio_ffmpeg,subprocess;
+# subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-y','-f','lavfi','-i',
+# 'testsrc=duration=12:size=320x240:rate=10','-c:v','libvpx','/tmp/r4e-fixtures/tap.webm'])"
+# 注意时长 ≥12s：T13/T14 两次点按往返要落在视频时长内（过短会播完致再点按=▶ 的假失败）
 
 with sync_playwright() as p:
     # 合成的 TouchEvent 非可信事件，视频 play() 需放开自动播放策略才能出播放态
@@ -229,7 +235,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     check("T14 再点按继续（⏸）", playing() == "⏸", playing())
 
-    # ---------- ④ 触屏沉浸：媒体坞钉底 + 热区轻点呼出 ----------
+    # ---------- ④ 触屏沉浸：插件条/媒体坞同样滑出 + 热区轻点呼出 ----------
     page.click('button[data-act="fs"]')
     page.wait_for_timeout(600)
     check("T15 视频视图进入沉浸（fs-immersive）",
@@ -240,10 +246,9 @@ with sync_playwright() as p:
              return {pos: c.position, top: b.y, bottom: b.bottom, h: innerHeight,
                      hidden: d.classList.contains('hidden')}; }"""
     )
-    check("T16 媒体坞触屏沉浸下保持 fixed 吸附（不再 static）",
-          dock["pos"] == "fixed" and not dock["hidden"], dock)
-    check("T17 媒体坞钉在底部（不在视频上方）",
-          dock["top"] > dock["h"] / 2 and abs(dock["bottom"] - (dock["h"] - 24)) < 4, dock)
+    # 横屏体验优化：触屏沉浸下媒体坞与桌面一致滑出（此前特意常显钉底的补丁已撤）
+    check("T16 媒体坞触屏沉浸下滑出画面（不再常显钉底）",
+          dock["pos"] == "fixed" and dock["top"] >= dock["h"] and dock["bottom"] >= dock["h"], dock)
     hz = page.evaluate(
         """() => { const z = document.querySelector('.fs-hotzone-top');
              return {display: getComputedStyle(z).display, h: z.offsetHeight}; }"""
@@ -260,9 +265,24 @@ with sync_playwright() as p:
     page.wait_for_timeout(2800)  # TOUCH_HIDE_DELAY 2500 + 余量
     check("T20 呼出后自动收回（show-top 清除）",
           not page.evaluate("() => document.body.classList.contains('show-top')"))
-    page.click('button[data-act="fs"]')  # ⛶ 仍在（触屏插件条常显）
-    page.wait_for_timeout(500)
-    check("T21 插件条 ⛶ 退出沉浸",
+    # 轻点下缘：媒体坞随状态栏一并呼出（show-bottom）
+    page.mouse.click(195, 843)  # 竖屏 390×844：底缘 28px 条带
+    page.wait_for_timeout(300)
+    check("T20b 轻点下缘呼出底栏（媒体坞滑入）",
+          page.evaluate("() => document.body.classList.contains('show-bottom')")
+          and page.evaluate(
+              "() => document.getElementById('media-dock').getBoundingClientRect().bottom < innerHeight"
+          ), None)
+    # 轻点顶缘呼出顶条：插件条与顶条同落顶带但被顶条盖住（顶条 z-400 > 宿主容器 z-300，
+    # 桌面沉浸同款层序）——触屏插件视图的沉浸出口改走汉堡抽屉（与文字视图一致；
+    # 曾依赖常显插件条 ⛶，已随「沉浸即藏」统一），此前的顶缘让位热区规则随之撤销
+    page.mouse.click(195, 3)
+    page.wait_for_timeout(300)
+    drawer_open(page, "视图")
+    check("T21 抽屉「全屏阅读」退出沉浸（插件视图触屏出口）",
+          drawer_click_row(page, "全屏阅读"))
+    page.wait_for_timeout(600)
+    check("T21b 沉浸已退出",
           not page.evaluate("() => document.body.classList.contains('fs-immersive')"))
 
     # ---------- ⑤ 文字视图沉浸触屏出口（此前零出口的陷阱场景） ----------

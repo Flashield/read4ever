@@ -3,7 +3,7 @@
   --menu-bar-h: 28px;
   --toolbar-h: 36px;
   --status-bar-h: 24px;
-  --mobile-topbar-h: 44px;
+  --mobile-topbar-h: 40px; /* 移动合并行高度（横屏体验优化：顶条+工具栏并一行，原 44） */
   --reader-bg: #f5f0e0;
   --reader-text: #333333;
   --ui-bg: #2b2b2b;
@@ -2321,16 +2321,11 @@ body.fs-immersive.show-bottom .plugin-bottombar {
   transform: none;
 }
 
-/* 触屏（无 hover）：碰边「悬停」呼出不可用——插件工具栏保持常显可点、
-   菜单/工具栏/状态栏仍隐藏；热区改为「轻点边缘呼出」（fullscreen.ts 挂 pointerdown 通道）。
+/* 触屏（无 hover）：碰边「悬停」呼出不可用——呼出走「轻点边缘」（fullscreen.ts 挂
+   pointerdown 通道）；插件工具栏与桌面同样滑出隐藏（横屏体验优化：此前为触屏特意
+   常显，五层堆叠压不下去，现统一沉浸即藏、轻点上/下缘呼出）。
    热区加宽到指腹可点的条带（票 20 复检：8px/6px 边缘手指极难点中） */
 @media ((hover: none)) {
-  body.fs-immersive .plugin-topbar,
-  body.fs-immersive .plugin-bottombar {
-    position: static;
-    transform: none;
-  }
-
   body.fs-immersive .fs-hotzone-top,
   body.fs-immersive .fs-hotzone-bottom {
     height: 28px;
@@ -2339,13 +2334,6 @@ body.fs-immersive.show-bottom .plugin-bottombar {
   body.fs-immersive .fs-hotzone-left,
   body.fs-immersive .fs-hotzone-right {
     width: 20px;
-  }
-
-  /* 触屏媒体视图：顶缘热区让位给常显插件条（28px 条带会拦掉 ⛶ 等按钮；
-     插件条被沉浸容器 z-300 罩住，热区 z-350 在容器外只能按 body 类让位）。
-     底缘热区保留——媒体坞 fixed z-400 自盖其与坞的重叠带，坞下方条带仍可呼出 */
-  body.plugin-view-open.fs-immersive .fs-hotzone-top {
-    pointer-events: none;
   }
 
   /* 已呼出的边让位：热区不再拦截其覆盖带上的点按（呼出栏的按钮可直接点，
@@ -2501,14 +2489,9 @@ body.fs-immersive #media-dock {
 body.fs-immersive.show-bottom #media-dock {
   transform: none;
 }
-/* 触屏（无 hover）无「呼出后露出」概念：保留基础规则的 fixed 吸附，仅去掉滑出位移——
-   媒体坞常显钉在状态栏槽上方。此前整体改 static 后坞排到被滑走的工具栏/标签栏之后，
-   渲染在顶部盖在视频画面上（票 20 进度条跑到视频上方） */
-@media ((hover: none)) {
-  body.fs-immersive #media-dock {
-    transform: none;
-  }
-}
+/* 触屏（无 hover）：与桌面一致滑出（横屏体验优化：媒体会话控件不再常显钉底，
+   轻点下缘随状态栏一并呼出——此前常显是「static 排版把坞排到视频上方」问题的
+   反向补丁，插件条滑出统一后该补丁失去前提，保留 fixed 吸附即可） */
 
 /* ========== 标签页栏 ========== */
 #tab-bar {
@@ -2872,23 +2855,43 @@ body.platform-touch .panel-left .panel-resize.at-right {
     display: none;
   }
 
-  /* 紧凑顶条：汉堡 + 当前文件名（顶条高度吃顶部安全区） */
+  /* 紧凑顶条（合并行，横屏体验优化）：汉堡 + 标题 + 6 核心工具按钮（menubar.ts 按
+     移动断点把工具栏按钮移入，本文件末尾有同一断点口径）；高度吃顶部安全区。
+     毛玻璃半透明：背景本就延伸进系统时间行（viewport-fit=cover + padding-top 安全区），
+     半透明后与时间行融合一层观感；不支持 backdrop-filter 时 rgba 本身即降级底色 */
   #mobile-topbar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     height: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
-    padding: 0 10px;
+    padding: 0 8px;
     padding-top: env(safe-area-inset-top);
-    padding-left: calc(10px + env(safe-area-inset-left));
-    padding-right: calc(10px + env(safe-area-inset-right));
-    background: var(--ui-bg);
+    padding-left: calc(8px + env(safe-area-inset-left));
+    padding-right: calc(8px + env(safe-area-inset-right));
+    background: rgba(43, 43, 43, 0.6);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--ui-border);
     flex-shrink: 0;
   }
 
   #btn-hamburger {
     font-size: 18px;
+  }
+
+  /* 合并行内按钮：压缩到行内尺寸（触控目标仍 ≥32px） */
+  #mobile-topbar .tb-btn {
+    height: 32px;
+    min-width: 32px;
+    padding: 0;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  #mobile-topbar .tb-speed-label {
+    min-width: 0;
+    padding: 4px 2px;
+    flex-shrink: 0;
   }
 
   /* 移动 UI 字体：完整跨平台栈（Windows 雅黑 + macOS/iOS 苹方，票 16 补 -apple-system 兜底）；
@@ -2992,16 +2995,16 @@ body.platform-touch .panel-left .panel-resize.at-right {
     padding-left: 32px;
   }
 
-  /* 工具栏精简：桌面专属（置顶/托盘）与窄屏无用（双页）与抽屉可达的次要入口隐藏，
-     保留 打开/文件夹/上一下/下一/滚屏/速度/查找/书签/全屏；极窄屏兜底横滑 */
-  #btn-smb, #btn-page-mode, #btn-keyword, #btn-bookmark-list, #btn-bookshelf,
-  #btn-history, #btn-reorder, #btn-simp-trad, #btn-dual-page, #btn-on-top, #btn-hide {
+  /* 工具栏整体隐藏（横屏体验优化）：6 核心入口移入顶条（menubar.ts），其余按钮
+     （文件夹/上一下一文件等）移动端不可达——上/下一文件走横滑手势（touch.ts）、
+     文件夹与全部功能走汉堡抽屉，桌面工具栏零变化 */
+  #toolbar {
     display: none;
   }
 
-  #toolbar {
-    overflow-x: auto;
-    overflow-y: hidden;
+  /* 标签栏压缩 32→28（横屏体验优化：竖屏横屏一起压） */
+  #tab-bar {
+    height: 28px;
   }
 
   /* 输入框 ≥16px：低于该值 iOS 聚焦时会自动放大页面。
@@ -3053,16 +3056,54 @@ body.platform-touch .panel-left .panel-resize.at-right {
     display: none;
   }
 
-  /* 菜单栏换成了顶条：查找栏顶到顶条+工具栏下；面板让位偏移清零 */
+  /* 菜单栏换成了顶条（工具栏已并入）：查找栏顶到合并行下 */
   #find-bar {
-    top: calc(var(--mobile-topbar-h) + var(--toolbar-h) + env(safe-area-inset-top));
+    top: calc(var(--mobile-topbar-h) + env(safe-area-inset-top));
+  }
+
+  /* 状态栏浮层毛玻璃（横屏体验优化）：退出布局流浮在阅读区上层，阅读区延伸到屏幕底，
+     省掉整条状态栏槽；最底文字从玻璃下方滚过，半透明可接受（用户裁决）。
+     rgba 即 backdrop-filter 不支持时的降级底色。桌面规则零变化。
+     「文件:」与顶条标题重复：移动端删（DOM 留给桌面） */
+  #status-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 300;
+    height: auto;
+    padding-top: 3px;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: rgba(43, 43, 43, 0.55);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    font-size: 11px;
+  }
+
+  #status-file {
+    display: none;
+  }
+
+  /* 媒体会话在场：坞接管底缘盖过浮层状态栏（z 310 > 300，会话进度即当时位置） */
+  body:not(.fs-immersive) #media-dock:not(.hidden) {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 310;
+  }
+
+  /* 插件工具条移动端压缩（约39→约35px，横屏体验优化） */
+  .vv-bar, .av-bar, .imgv-bar {
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
 
   body.panel-open #find-bar {
     right: 20px;
   }
 
-  /* 沉浸模式顶条补偿：桌面规则按 --menu-bar-h 让工具栏/标签栏滑出，
+  /* 沉浸模式顶条补偿（工具栏已并入顶条）：桌面规则按 --menu-bar-h 让工具栏/标签栏滑出，
      移动布局换成顶条高度；顶条本体同桌面菜单栏滑出窗顶 */
   body.fs-immersive #mobile-topbar {
     position: relative;
@@ -3071,12 +3112,8 @@ body.platform-touch .panel-left .panel-resize.at-right {
     transform: translateY(-100%);
   }
 
-  body.fs-immersive #toolbar {
-    transform: translateY(calc(-100% - var(--mobile-topbar-h)));
-  }
-
   body.fs-immersive #tab-bar {
-    transform: translateY(calc(-100% - var(--mobile-topbar-h) - var(--toolbar-h)));
+    transform: translateY(calc(-100% - var(--mobile-topbar-h)));
   }
 
   body.fs-immersive.show-top #mobile-topbar {

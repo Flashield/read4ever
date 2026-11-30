@@ -39,6 +39,7 @@ function syncFromStore(): void {
   set("set-keep-awake", s.keepAwake);
   set("set-play-borderless", s.playBorderless);
   set("set-pause-keep-borderless", s.pauseKeepBorderless);
+  set("set-play-landscape-immersive", s.playLandscapeImmersive);
   set("set-page-interval", s.pageInterval);
 }
 
@@ -77,6 +78,10 @@ export function initSettingsModal(): void {
   });
   bindCheck("set-play-borderless", (v) => (s().playBorderless = v));
   bindCheck("set-pause-keep-borderless", (v) => (s().pauseKeepBorderless = v));
+  bindCheck("set-play-landscape-immersive", (v) => {
+    s().playLandscapeImmersive = v;
+    app.onLandscapeSettingChanged(); // 开启时若已横屏+播放中立即进入
+  });
   document.getElementById("set-page-interval")?.addEventListener("change", (e) => {
     const v = Math.max(1, Math.min(3600, Math.round(Number((e.target as HTMLInputElement).value)) || 10));
     s().pageInterval = v;

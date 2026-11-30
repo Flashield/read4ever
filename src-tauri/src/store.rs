@@ -145,6 +145,9 @@ pub struct Settings {
     /// 手动暂停时保持无边框模式（播完/文末等真实结束仍自动退出还原）
     #[serde(default)]
     pub pause_keep_borderless: bool,
+    /// 移动端横屏播放自动进入全屏沉浸（回竖屏还原）
+    #[serde(default = "default_true")]
+    pub play_landscape_immersive: bool,
     /// 播放/滚屏期间自动置顶（停止后还原）
     #[serde(default)]
     pub play_on_top: bool,
@@ -213,6 +216,7 @@ impl Default for Settings {
             keep_awake: true,
             play_borderless: false,
             pause_keep_borderless: false,
+            play_landscape_immersive: true,
             play_on_top: false,
             on_top_mode: "never".to_string(),
             natural_sort: true,
