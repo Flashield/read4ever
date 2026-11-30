@@ -210,7 +210,8 @@ with sync_playwright() as p:
     check("M22 顶条贴顶占首行", tb_r["y"] == 0 and tb_r["h"] <= 56 and tb_r["w"] == 390, str(tb_r))
 
     page.click("#btn-hamburger")
-    page.wait_for_timeout(200)
+    # 等抽屉入场动画（视觉现代化一期 r4e-drawer-in 200ms）落定后再测矩形，避免采到中途态
+    page.wait_for_timeout(400)
     check("M23 点汉堡开全屏抽屉", drawer_open(page), None)
     r = rect(page, "#menu-drawer")
     check("M24 抽屉铺满视口", r["x"] == 0 and r["y"] == 0 and r["w"] == 390 and r["h"] == 844, str(r))

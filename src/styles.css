@@ -3295,6 +3295,134 @@ body.platform-touch .panel-left .panel-resize.at-right {
   }
 }
 
+/* ===== 动效包（视觉现代化一期 Q3 完整档，ADR 0003）=====
+   红线（Q5/AGENTS.md）：只动 transform/opacity；--panel-w 驱动的 margin 让位保持瞬时
+   （Chromium var() 联动过渡卡起点）；时长/缓动一律取 --dur-* 与 --ease-* 令牌。
+   入场动画挂 :not(.hidden)——display 翻转即重放，无需 JS 参与与清理；
+   沉浸模式自带 transform 滑轨（0.18s），入场动画用 body:not(.fs-immersive) 避让 */
+
+/* 面板：右面板从右浅入、左栏从左浅入（阅读区让位瞬时，面板 200ms 落位缓冲突跳感） */
+body:not(.fs-immersive) .side-panel:not(.hidden) {
+  animation: r4e-panel-in-right var(--dur-med) var(--ease-out);
+}
+
+body:not(.fs-immersive) .side-panel.panel-left:not(.hidden) {
+  animation-name: r4e-panel-in-left;
+}
+
+/* 弹窗：遮罩淡入 + 卡片上浮 */
+body:not(.fs-immersive) .modal:not(.hidden) {
+  animation: r4e-fade-in var(--dur-fast) var(--ease-swift);
+}
+
+.modal:not(.hidden) .modal-content {
+  animation: r4e-pop-in var(--dur-med) var(--ease-out);
+}
+
+/* 下拉菜单：顶部锚点展开（阅读区长按菜单等动态挂载的 submenu 同为 .dropdown，一并生效） */
+.dropdown:not(.hidden) {
+  animation: r4e-menu-in var(--dur-fast) var(--ease-out);
+  transform-origin: top left;
+}
+
+/* 移动端全屏菜单抽屉（桌面恒 display:none 不受影响） */
+#menu-drawer:not(.hidden) {
+  animation: r4e-drawer-in var(--dur-med) var(--ease-out);
+}
+
+/* 列表卡片轻淡入：面板重渲染（书签/历史/书架条目增删）时有内容落定感 */
+.list-item {
+  animation: r4e-fade-in var(--dur-fast) var(--ease-swift) both;
+}
+
+/* hover/按压微反馈：只过渡可合成属性；transform 仅 :active 按压的按钮用到 */
+button,
+.menu-item,
+.dropdown-item,
+.tab,
+.lp-tab,
+.kw-tab,
+.list-item,
+.shelf-chip,
+.kw-chip {
+  transition:
+    background-color var(--dur-fast) var(--ease-swift),
+    color var(--dur-fast) var(--ease-swift),
+    border-color var(--dur-fast) var(--ease-swift),
+    transform var(--dur-fast) var(--ease-swift);
+}
+
+.tb-btn:active,
+.panel-close:active,
+.tab-close:active,
+#drawer-close:active {
+  transform: scale(0.94);
+}
+
+@keyframes r4e-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes r4e-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+@keyframes r4e-panel-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes r4e-panel-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+@keyframes r4e-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes r4e-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* 桌面专供：浮层毛玻璃（Q5 分级——移动端纯色不启用；移动顶条/状态栏既有玻璃不动）。
+   alpha 0.88 同时是不支持 backdrop-filter 引擎的降级底色，仅轻微透底 */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .dropdown,
+  #find-bar,
+  .modal-content {
+    background: rgba(44, 44, 46, 0.88);
+    -webkit-backdrop-filter: blur(20px) saturate(1.25);
+    backdrop-filter: blur(20px) saturate(1.25);
+  }
+}
+
+/* 系统减弱动态：全部动画/过渡近零时长（含既有 kw-flash 与沉浸滑轨），状态切换保留 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* ===== emoji 兜底字体（2026-11-28 诊断定案）=====
    iOS 26.3.1 模拟器 runtime 字体路径 bug：FontParser 硬编码找 Core/AppleColorEmoji.ttc
    （实际在 CoreAddition/AppleColorEmoji-160px.ttc），该 runtime 一切 WebView 的系统 emoji

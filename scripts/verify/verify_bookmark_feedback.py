@@ -44,7 +44,10 @@ def tap_btn(page, sel):
         """e => { const r = e.getBoundingClientRect();
            return { x: r.x + r.width/2, y: r.y + r.height/2 }; }""")
     hit = page.evaluate(
-        "([x,y]) => (document.elementFromPoint(x,y)||{}).id || '?';", [box["x"], box["y"]])
+        # 顶条按钮内已是 svg 图标（视觉现代化一期）：命中元素爬升到最近带 id 祖先再归因，
+        # 保留断言原意「tap 位置落在目标按钮上、无遮挡」
+        "([x,y]) => { const el = document.elementFromPoint(x,y);"
+        " return (el && el.closest('[id]'))?.id || '?'; }", [box["x"], box["y"]])
     page.touchscreen.tap(box["x"], box["y"])
     return hit
 
