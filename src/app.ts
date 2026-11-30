@@ -1018,11 +1018,13 @@ export function showSpeedPicker(): void {
 /* ========== 书签 ========== */
 
 export function addBookmark(desc?: string): void {
-  if (!state.filePath) return;
+  // isActive 守卫必须在前：纯插件会话（如先开视频）state.filePath 恒为空，
+  // 先查 filePath 会静默返回，连提示都没有（2026-11-30 iPhone 实测「点 🔖 没反应」）
   if (plugins.isActive()) {
     toast("插件视图中不支持添加书签");
     return;
   }
+  if (!state.filePath) return;
   const pos = reader.getRatio();
   const text = currentDisplayText();
   const snippet =
