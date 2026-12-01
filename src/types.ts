@@ -20,6 +20,9 @@ export interface Settings {
   customThemes: CustomTheme[];
   customBg: string; // 未保存为方案时的自定义背景色（themeName === "自定义"）
   customText: string; // 同上的自定义文字颜色
+  shellMode: string; // 外壳/主题明暗模式："theme" 跟随阅读主题 | "system" 跟随系统（ADR 0005）
+  lightThemeName: string; // 跟随系统模式亮色主题槽（空=未播种，派生回退 themeName）
+  systemDarkTheme: string; // 跟随系统模式暗色主题槽
   fontFamily: string;
   fontSize: number;
   lineSpacing: number;

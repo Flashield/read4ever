@@ -39,6 +39,9 @@ function defaultStore(): StoreData {
       customThemes: [],
       customBg: "#ffffff",
       customText: "#000000",
+      shellMode: "theme", // 外壳/主题明暗模式（ADR 0005）
+      lightThemeName: "", // 跟随系统模式亮色槽（首切 system 时播种）
+      systemDarkTheme: "夜间黑", // 跟随系统模式暗色槽
       fontFamily: FONT_SONG,
       fontSize: 18,
       lineSpacing: 1.8,
@@ -110,6 +113,20 @@ function mergeDefaults(data: StoreData): StoreData {
     ...t,
     fontFamily: normalizeFontFamily(t.fontFamily),
   }));
+  // 明暗模式（ADR 0005）：非法值兜底 "theme"；跟随系统模式下槽名失效重置
+  // （亮槽清空即派生回退 themeName，暗槽回默认「夜间黑」）。须在 customThemes 规范化之后——校验依赖规范化后的主题列表
+  if (merged.settings.shellMode !== "system") merged.settings.shellMode = "theme";
+  if (merged.settings.shellMode === "system") {
+    if (
+      merged.settings.lightThemeName &&
+      !findThemeByName(merged.settings.lightThemeName, merged.settings.customThemes)
+    ) {
+      merged.settings.lightThemeName = "";
+    }
+    if (!findThemeByName(merged.settings.systemDarkTheme, merged.settings.customThemes)) {
+      merged.settings.systemDarkTheme = "夜间黑";
+    }
+  }
   // 书架：旧扁平列表迁入默认书架，条目补 tags，保证至少一个书架、activeId 有效
   merged.bookshelves = migrateBookshelves(data);
   delete (merged as StoreData & { bookshelf?: BookshelfItem[] }).bookshelf;
