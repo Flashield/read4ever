@@ -18,6 +18,9 @@
   6) 全量同步（最慢，放最后）：在临时目录用 tauri icon 完整生成一遍，仓库里的每个产物都必须
      与之相同——PNG 逐像素、icns 按内部块排序比内容（工具每次写出的块顺序不同但内容确定）、
      其余比字节。抓「改了 SVG 没重生成」或「只重生成了一部分平台」，任何改动都抓得住
+  7) 托盘模板图 tray-icon.png：36×36（菜单栏 18pt 的 @2x）、纯单色（模板只用 alpha，
+     所有像素 R==G==B）、四角透明、有实心像素（书体在）。注意托盘 PNG 不经 tauri icon 生成，
+     不参与第 6 项——改了 tray-icon.svg 后要用 scripts/render_tray_icon.py 重渲染
 
 用法（read4ever/ 下；需要 node_modules 里的 tauri cli）：
   uv run --with pillow -- python3 -I scripts/verify/verify_icon.py
@@ -147,6 +150,25 @@ def main():
     bad, total = stale_files()
     shown = bad if len(bad) <= 6 else bad[:6] + [f"…共 {len(bad)} 项"]
     check(f"6 全量同步：仓库 {total} 个产物 = icon.svg 现生成结果", not bad, shown)
+
+    # 7 托盘模板图
+    bad = []
+    tray = ICONS / "tray-icon.png"
+    if not tray.exists():
+        bad.append("tray-icon.png 缺失")
+    else:
+        im = Image.open(tray).convert("RGBA")
+        if im.size != (36, 36):
+            bad.append(f"尺寸 {im.size}，应 36×36（菜单栏 18pt 的 @2x）")
+        raw = im.tobytes()
+        if not all(raw[i] == raw[i + 1] == raw[i + 2] for i in range(0, len(raw), 4)):
+            bad.append("含彩色像素（模板图必须单色，系统只取 alpha）")
+        corners = [im.getpixel(xy)[3] for xy in ((0, 0), (35, 0), (0, 35), (35, 35))]
+        if any(a != 0 for a in corners):
+            bad.append(f"四角不透明 {corners}")
+        if not any(raw[i + 3] == 255 for i in range(0, len(raw), 4)):
+            bad.append("无实心像素（书体丢了？）")
+    check("7 托盘模板图 tray-icon.png：36×36 / 单色 / 四角透明 / 有实心", not bad, bad)
 
     passed = sum(results)
     print(f"\n{passed}/{len(results)} PASS")

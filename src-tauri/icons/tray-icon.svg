@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <title>Read4Ever 托盘图标（macOS 菜单栏模板图）</title>
+  <desc>
+    实底书 + ∞ 镂空，36×36 黑色+alpha。菜单栏托盘按 18pt 显示，36px 恰为 @2x；
+    代码里 TrayIconBuilder::icon_as_template(true) 让 macOS 按菜单栏深浅自动渲染白/黑，
+    所以这里画黑色而不是白色（模板图只用 alpha 通道，颜色无关，黑是惯例）。
+    改完重渲染：uv run --with playwright -- python3 -I scripts/render_tray_icon.py
+    几何与 icon.svg 同源：书形 = 生产图标的书本路径整体缩放 0.0359、中心对 (18,18.2)
+    （顶部 V 形缺口、底部书脊凸起都保留）；∞ = 两正圆 + 交叉切线，同比例缩放，中心 (18,18.16)。
+    样稿（含 E 同笔重 / F 书弱∞强 备选）在一次性分支 prototype/tray-icon 与未跟踪目录 icons/PROTOTYPE_tray/。
+  </desc>
+  <defs>
+    <!-- 书形镂空用 mask：白书为显、黑∞为挖，与最终显示色无关 -->
+    <mask id="m">
+      <path d="M5,5.89C10.85,5.89 12.86,6.43 17.75,9.6Q18,9.78 18.25,9.6C23.14,6.43 25.15,5.89 31,5.89Q33.77,5.89 33.77,6.39L33.77,28.86Q33.77,29.55 31,29.55L20.51,29.55C20.37,29.94 19.94,30.51 18,30.51C16.06,30.51 15.63,29.94 15.49,29.55L5,29.55Q4.23,29.55 4.23,28.86L4.23,6.39Q4.23,5.89 5,5.89Z" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M18,18.16L15.66,16.01A2.93,2.93 0 1 0 15.66,20.31L18,18.16L20.34,16.01A2.93,2.93 0 1 1 20.34,20.31Z" fill="none" stroke="#000" stroke-width="2.8"/>
+    </mask>
+  </defs>
+  <rect width="36" height="36" fill="#000" mask="url(#m)"/>
+</svg>

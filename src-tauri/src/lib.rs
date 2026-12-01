@@ -67,7 +67,14 @@ pub fn run() {
 
                 let _tray = TrayIconBuilder::with_id("main-tray")
                     .tooltip("Read4Ever - 文本阅读器")
-                    .icon(app.default_window_icon().unwrap().clone())
+                    // 托盘专用模板图（黑色+alpha，源 icons/tray-icon.svg，渲染命令见文件头注释）：
+                    // macOS 菜单栏按 18pt 显示并按深浅自动渲染白/黑，比彩色 App 图标缩印清晰；
+                    // Windows/Linux 原样显示黑色线稿（模板标记仅 macOS 生效）
+                    .icon(
+                        tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png"))
+                            .expect("内置托盘图标 tray-icon.png 解码失败"),
+                    )
+                    .icon_as_template(true)
                     .menu(&menu)
                     .show_menu_on_left_click(true)
                     .on_menu_event(|app, event| match event.id.as_ref() {

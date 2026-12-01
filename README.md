@@ -90,6 +90,17 @@ uv run --with pillow -- python3 -I scripts/verify/verify_icon.py   # 回归守�
 - 渲染器是 tauri icon 内置的 resvg，预览以工具产物为准（设计工具不认里面的滤镜）。两条硬约束：纯水平/垂直的直线不能挂滤镜（会被整条丢弃）；光管的明暗全部做在滤镜内部，管内才是不透明的。
 - `icon_master.png`、`icon_1024x1024.png` 是旧位图版留档，不参与生成。
 
+### 托盘图标
+
+桌面托盘不用 App 图标，单独一份**模板图**：`src-tauri/icons/tray-icon.svg`（实底书 + ∞ 镂空，与生产书形同源）→ 渲染成 36×36 黑色+alpha 的 `tray-icon.png`（菜单栏 18pt 的 @2x）。macOS 由代码里 `icon_as_template(true)` 按菜单栏深浅自动渲染白/黑，所以源文件画黑色而不是白色；Windows/Linux 原样显示黑色线稿。改完重渲染：
+
+```bash
+uv run --with playwright -- python3 -I scripts/render_tray_icon.py
+uv run --with pillow -- python3 -I scripts/verify/verify_icon.py   # 第 7 项验托盘模板图
+```
+
+托盘 PNG 不经 `tauri icon` 生成、不参与守卫的全量同步项，只做属性检查（尺寸/单色/透明角）。样稿与备选笔重（E 同重 / F 书弱∞强）在一次性分支 `prototype/tray-icon` 与未跟踪目录 `src-tauri/icons/PROTOTYPE_tray/`。
+
 ## 构建
 
 ```bash
