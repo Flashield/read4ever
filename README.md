@@ -77,6 +77,19 @@ npm run ios:open      # 用 Xcode 打开 iOS 工程
 
 Mac 工作流（iOS 移植）：只读代码/跑门禁在任意平台，**构建与模拟器必须 Mac**（Xcode + rustup `aarch64-apple-ios-sim` target）。模拟器验收要点：书库在「文件」App 可见可管理（UIFileSharingEnabled，含 `Inbox/` 导入与 `Exports/` 导出）；AirDrop 投 txt 弹「用 Read4Ever 打开」；SMB 视频连真实 NAS 播放/seek（终端观察 `[stream]` 日志的 206 响应与 Range 区间；流式异常时视频自动回退整读、超 1 GB 提示「缓存到本地」——降级链已内建）；主屏幕图标由 `ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon` 编译进包（票 20 前缺此设置桌面空白图标）。**gen/apple 由 project.yml 生成（xcodegen）**：Info.plist 键、签名团队（`DEVELOPMENT_TEAM`）等一律改 project.yml 再跑 xcodegen（目录里 `xcodegen` 即可）——Xcode GUI 手改只落工作区产物，重生成即丢（Info.plist 的票 15/19 键与签名团队各实丢过一次）。模拟器开发 `npm run ios:dev`（自动起 vite、免签名焦虑——模拟器构建不强制签名；多个模拟器 runtime 时会交互询问选哪台设备）；出真机包 `npm run ios:build`（需上述签名团队已配）。**Intel Mac 陷阱（2026-11-29 三层诊断定案）**：cargo-mobile2 的 dev/build 注入 `ARCHS=x86_64`（Intel 模拟器唯一架构）但其内部「Archiving app…」归档走 iphoneos 侧，而设备 SDK 没有 x86_64 切片（libc++/libobjc 等全部 missing required architecture）——该归档在此机器上**物理性不可能成功**（票 12 时代即失败，历来「借构建阶段产物」灌模拟器）。处置三层：① `EXCLUDED_ARCHS[sdk=iphoneos*]` 从 base 收进 configs.release（debug 不排除，归档前段可走通；release 保持排除，真机包永不混入 x86_64 切片）；② Build Rust Code 脚本 `${ARCHS:?}` 兜底 `${ARCHS:-x86_64}`（ARCHS 被排除成空集时 Xcode 不再导出该变量，`:?` 会炸；project.yml 有完整注释，勿改回）；③ `npm run ios:sim`（scripts/ios-sim.sh）为模拟器灌装正式流程：tauri 构建（归档失败属预期）→ npm run build 灌 dist → simctl 安装启动，产物自包含无需 vite。ios:dev 的热重载挂在同一归档门槛上，Intel 上不可用；改 Rust 代码后重跑 ios:sim（增量 1–3 分钟）。回归探针 `bash scripts/verify/verify_ios_sim_build.sh`（绿=脚本阶段活过 + release 排除仍在；判据与天花板详见脚本头注释）。
 
+### 应用图标
+
+唯一源头是 `src-tauri/icons/icon.svg`（霓虹版：深色玻璃书 + 霓虹光管 ∞ + 星芒）。改完在 `read4ever/` 下重生成全套，直接覆盖桌面 icns/ico/png、`gen/apple` 的 AppIcon、Android mipmap：
+
+```bash
+npx tauri icon src-tauri/icons/icon.svg --ios-color "#000"
+uv run --with pillow -- python3 -I scripts/verify/verify_icon.py   # 回归守卫，应 6/6 PASS
+```
+
+- 画布 1024、书本占 75%（四边留 ≥128px）：iPhone 主屏按圆角裁切，内容必须留在安全区内。iOS 不允许透明图标，透明处由 `--ios-color` 压平——图标按黑底设计，换浅底要重调整体配色；桌面不切圆角，透明保留。
+- 渲染器是 tauri icon 内置的 resvg，预览以工具产物为准（设计工具不认里面的滤镜）。两条硬约束：纯水平/垂直的直线不能挂滤镜（会被整条丢弃）；光管的明暗全部做在滤镜内部，管内才是不透明的。
+- `icon_master.png`、`icon_1024x1024.png` 是旧位图版留档，不参与生成。
+
 ## 构建
 
 ```bash

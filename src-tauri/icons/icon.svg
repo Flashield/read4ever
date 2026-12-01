@@ -1,0 +1,232 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Read4Ever 应用图标</title>
+  <desc>
+    霓虹闪耀版：深色玻璃书 + 霓虹光管 ∞ + 星芒。这是图标的唯一源头，改完在 read4ever/ 下执行
+      npx tauri icon src-tauri/icons/icon.svg --ios-color "#000"
+    重新生成全套（桌面 icns/ico/png、iOS appiconset、Android mipmap）。
+    画布 1024，书本占 75%（四边留 ≥128px），避开 iPhone 圆角切割；iOS 不允许透明，透明处由上述命令压成黑底。
+    权威渲染器是 tauri icon 内置的 resvg——设计工具（Illustrator / Figma）不认这里的滤镜，预览以工具产物为准。
+  </desc>
+  <defs>
+    <!-- ================= 几何 ================= -->
+    <!-- 开卷书外形：左右页顶边外凸、中央 V 形缺口；底边中央有书脊凸起 -->
+    <path id="book" d="M150,168C313,168 369,183 504.95,271.4Q512,276 519.05,271.4C655,183 711,168 874,168Q888,168 888,182L888,808Q888,822 874,822L582,822C578,838 566,854 512,854C458,854 446,838 442,822L150,822Q136,822 136,808L136,182Q136,168 150,168Z"/>
+    <!-- ∞ 中心线：两个正圆环（r=81.6）+ 从交叉点 (512,510) 出发的切线段，交叉角 ±42.7° -->
+    <path id="inf" d="M512,510L446.9,450A81.6,81.6 0 1 0 446.9,570L512,510L577.1,450A81.6,81.6 0 1 1 577.1,570Z"/>
+    <!-- 交叉处拆成两段：「\」压在上层，「/」在下层 -->
+    <path id="inf-over" d="M446.9,450L512,510L577.1,570"/>
+    <path id="inf-under" d="M446.9,570L512,510L577.1,450"/>
+    <clipPath id="clip-book"><use xlink:href="#book"/></clipPath>
+    <!-- 交叉补丁区：只在这块圆盘内重画「\」段（见下方「交叉」注释） -->
+    <clipPath id="clip-cross"><circle cx="512" cy="510" r="66"/></clipPath>
+    <!-- 「/」段的管形：把「\」投下的接触阴影限制在下层管上 -->
+    <mask id="mask-under" maskUnits="userSpaceOnUse" x="440" y="436" width="145" height="145">
+      <use xlink:href="#inf-under" fill="none" stroke="#fff" stroke-width="50"/>
+    </mask>
+    <!-- 单位四角星芒（外接半径 1），用时 translate + scale -->
+    <path id="spark" d="M0,-1C.18,-.18 .18,-.18 1,0C.18,.18 .18,.18 0,1C-.18,.18 -.18,.18 -1,0C-.18,-.18 -.18,-.18 0,-1Z"/>
+
+    <!-- ================= 渐变（调配色主要看这里） ================= -->
+    <!-- 书页：左深蓝 → 右蓝青 -->
+    <linearGradient id="g-page" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0d1b47"/><stop offset="1" stop-color="#114272"/>
+    </linearGradient>
+    <!-- 书页明暗：上缘微亮、下缘压暗 -->
+    <linearGradient id="g-page-shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="0.45" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000614" stop-opacity="0.3"/>
+    </linearGradient>
+    <!-- 玻璃反光斜面 -->
+    <linearGradient id="g-sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 外沿斜面 / 外沿霓虹亮线 -->
+    <linearGradient id="g-bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8ff4ff" stop-opacity="0.3"/><stop offset="0.5" stop-color="#3ec6ee" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#7fe9ff" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="g-edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a8f8ff"/><stop offset="0.45" stop-color="#a8f8ff" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#a8f8ff" stop-opacity="0.85"/>
+    </linearGradient>
+    <!-- 内框霓虹线 -->
+    <linearGradient id="g-frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6feeff"/><stop offset="1" stop-color="#4fd6ff"/>
+    </linearGradient>
+    <!-- 右上角来光 -->
+    <radialGradient id="g-corner" gradientUnits="userSpaceOnUse" cx="888" cy="168" r="640">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 管上的高光点 -->
+    <radialGradient id="g-glint">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 光管配色：沿水平方向 蓝 → 青 → 紫 → 品红。
+         必须 userSpaceOnUse（颜色由位置决定），交叉补丁重画同一段时才能无缝 -->
+    <linearGradient id="g-tube" gradientUnits="userSpaceOnUse" x1="284" y1="0" x2="740" y2="0">
+      <stop offset="0" stop-color="#3f8dff"/><stop offset="0.25" stop-color="#38c8ff"/><stop offset="0.5" stop-color="#5cfff2"/>
+      <stop offset="0.75" stop-color="#7a8dff"/><stop offset="1" stop-color="#e06bff"/>
+    </linearGradient>
+
+    <!-- ================= 滤镜 ================= -->
+    <!-- 通用高斯模糊（区域放大到 220%，细长图形的大模糊不会被裁）。
+         注意：包围盒某一维为 0 的图形（纯水平/垂直直线）不能挂滤镜，resvg 会整条丢弃 -->
+    <filter id="f-blur-2_5" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.5"/></filter>
+    <filter id="f-blur-4" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="f-blur-5" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="f-blur-6" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="f-blur-13" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="f-blur-30" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="30"/></filter>
+    <filter id="f-blur-40" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="40"/></filter>
+
+    <!-- 光管立体感。管宽 50。思路：拿管形的 alpha 做小模糊，再上下平移后与自身比较，得到贴着上沿/下沿的条带。
+         所有明暗都作为「滤镜内部的叠加层」完成，所以管内始终不透明——交叉补丁重画时不会把半透明层叠深。
+         方向约定（实测）：feOffset dy>0 是图像下移，等于该像素取样到「上方」→ 上沿特征用正 dy，下沿用负 dy。
+         条带 = SourceAlpha × (1 − 平移后的模糊)，即 arithmetic k1=-1 k2=1；两个条带相减得中间窄条，注意「宽 − 窄」。 -->
+    <filter id="f-tube" x="-15%" y="-45%" width="130%" height="190%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8.5" result="soft"/>
+      <!-- 下沿暗部 -->
+      <feOffset in="soft" dx="0" dy="-11.5" result="dn"/>
+      <feComposite in="SourceAlpha" in2="dn" operator="arithmetic" k1="-1" k2="1" result="band-dark"/>
+      <feFlood flood-color="#0a1450" flood-opacity="0.45"/>
+      <feComposite in2="band-dark" operator="in" result="dark"/>
+      <!-- 上沿受光 -->
+      <feOffset in="soft" dx="0" dy="11.5" result="up"/>
+      <feComposite in="SourceAlpha" in2="up" operator="arithmetic" k1="-1" k2="1" result="band-light"/>
+      <feFlood flood-color="#ffffff" flood-opacity="0.5"/>
+      <feComposite in2="band-light" operator="in" result="light"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="crisp"/>
+      <!-- 上沿极细镜面线 -->
+      <feOffset in="crisp" dx="0" dy="2.5" result="rim"/>
+      <feComposite in="SourceAlpha" in2="rim" operator="arithmetic" k1="-1" k2="1" result="band-rim"/>
+      <feFlood flood-color="#ffffff" flood-opacity="0.9"/>
+      <feComposite in2="band-rim" operator="in" result="rimP"/>
+      <!-- 高光条：距上沿 8.5–18 -->
+      <feOffset in="crisp" dx="0" dy="8.5" result="hl1"/>
+      <feComposite in="SourceAlpha" in2="hl1" operator="arithmetic" k1="-1" k2="1" result="band-hl-narrow"/>
+      <feOffset in="crisp" dx="0" dy="18" result="hl2"/>
+      <feComposite in="SourceAlpha" in2="hl2" operator="arithmetic" k1="-1" k2="1" result="band-hl-wide"/>
+      <feComposite in="band-hl-wide" in2="band-hl-narrow" operator="arithmetic" k2="1" k3="-1" result="band-hl"/>
+      <feFlood flood-color="#ffffff"/>
+      <feComposite in2="band-hl" operator="in" result="hl"/>
+      <!-- 霓虹芯：高光条正中的白芯，距上沿 10.5–15 -->
+      <feOffset in="crisp" dx="0" dy="10.5" result="co1"/>
+      <feComposite in="SourceAlpha" in2="co1" operator="arithmetic" k1="-1" k2="1" result="band-core-narrow"/>
+      <feOffset in="crisp" dx="0" dy="15" result="co2"/>
+      <feComposite in="SourceAlpha" in2="co2" operator="arithmetic" k1="-1" k2="1" result="band-core-wide"/>
+      <feComposite in="band-core-wide" in2="band-core-narrow" operator="arithmetic" k2="1" k3="-1" result="band-core"/>
+      <feFlood flood-color="#ffffff" flood-opacity="0.55"/>
+      <feComposite in2="band-core" operator="in" result="core"/>
+      <feMerge>
+        <feMergeNode in="SourceGraphic"/><feMergeNode in="dark"/><feMergeNode in="light"/>
+        <feMergeNode in="rimP"/><feMergeNode in="hl"/><feMergeNode in="core"/>
+      </feMerge>
+    </filter>
+
+    <!-- 光管落在书页上的投影（只出阴影、不出本体） -->
+    <filter id="f-shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/>
+      <feOffset in="b" dx="0" dy="10" result="o"/>
+      <feFlood flood-color="#000814" flood-opacity="0.5" result="c"/>
+      <feComposite in="c" in2="o" operator="in"/>
+    </filter>
+    <!-- 「\」投在「/」上的接触阴影 -->
+    <filter id="f-contact" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="b"/>
+      <feOffset in="b" dx="3" dy="8" result="o"/>
+      <feFlood flood-color="#000"/>
+      <feComposite in2="o" operator="in"/>
+    </filter>
+    <!-- 极轻的磨砂颗粒：把噪点亮度 g 拆成「亮斑」和「暗斑」两层，各自以很低的 alpha 叠在原图上。
+         必须用叠加而不是直接改写像素：叠在不透明底上 alpha 精确保持 255；早先用 arithmetic 直接改像素，
+         会连 alpha 一起扰动（不透明区变成 249–255），iOS 那边就不算真正不透明了 -->
+    <filter id="f-grain" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="11" result="noise"/>
+      <feColorMatrix in="noise" type="saturate" values="0" result="gray"/>
+      <!-- 亮斑：白色，alpha = 0.12g − 0.06（g 偏亮处才出现） -->
+      <feColorMatrix in="gray" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1 0 0 0 0" result="light-a"/>
+      <feComponentTransfer in="light-a" result="light">
+        <feFuncA type="linear" slope="0.12" intercept="-0.06"/>
+      </feComponentTransfer>
+      <!-- 暗斑：黑色，alpha = 0.06 − 0.12g -->
+      <feColorMatrix in="gray" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="dark-a"/>
+      <feComponentTransfer in="dark-a" result="dark">
+        <feFuncA type="linear" slope="-0.12" intercept="0.06"/>
+      </feComponentTransfer>
+      <feComposite in="light" in2="SourceAlpha" operator="in" result="light-in"/>
+      <feComposite in="dark" in2="SourceAlpha" operator="in" result="dark-in"/>
+      <feMerge>
+        <feMergeNode in="SourceGraphic"/><feMergeNode in="dark-in"/><feMergeNode in="light-in"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g filter="url(#f-grain)">
+    <!-- ===== 书体 ===== -->
+    <!-- 外沿霓虹辉光 -->
+    <use xlink:href="#book" fill="none" stroke="#22d3ee" stroke-width="14" opacity="0.8" filter="url(#f-blur-6)"/>
+    <use xlink:href="#book" fill="none" stroke="#22d3ee" stroke-width="5" opacity="0.8" filter="url(#f-blur-2_5)"/>
+    <!-- 书页 + 明暗 + 右上来光 + 玻璃反光 -->
+    <use xlink:href="#book" fill="url(#g-page)"/>
+    <use xlink:href="#book" fill="url(#g-page-shade)"/>
+    <g clip-path="url(#clip-book)">
+      <rect x="136" y="168" width="752" height="688" fill="url(#g-corner)" opacity="0.28" style="mix-blend-mode:screen"/>
+      <path d="M136,168H620C470,330 330,520 136,640Z" fill="url(#g-sheen)" opacity="0.07"/>
+    </g>
+    <!-- 内框霓虹线：辉光 + 线本体。内框 = 书形绕中心缩放 0.865，与外沿保持约 50px 等距 -->
+    <use xlink:href="#book" transform="translate(512,511) scale(.865) translate(-512,-511)" fill="none" stroke="#6feeff" stroke-width="9" opacity="0.9" filter="url(#f-blur-4)"/>
+    <use xlink:href="#book" transform="translate(512,511) scale(.865) translate(-512,-511)" fill="none" stroke="url(#g-frame)" stroke-width="3.2"/>
+
+    <!-- ===== ∞ 光管（全部裁在书体内） ===== -->
+    <g clip-path="url(#clip-book)">
+      <!-- 三层辉光：近处本色、远处本色、最远白色 -->
+      <use xlink:href="#inf" fill="none" stroke="url(#g-tube)" stroke-opacity="0.95" stroke-width="52" filter="url(#f-blur-13)" style="mix-blend-mode:screen"/>
+      <use xlink:href="#inf" fill="none" stroke="url(#g-tube)" stroke-opacity="0.6" stroke-width="60" filter="url(#f-blur-30)" style="mix-blend-mode:screen"/>
+      <use xlink:href="#inf" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="54" filter="url(#f-blur-40)" style="mix-blend-mode:screen"/>
+      <!-- 投影、暗边、管体 -->
+      <use xlink:href="#inf" fill="none" stroke="#000" stroke-width="50" filter="url(#f-shadow)"/>
+      <use xlink:href="#inf" fill="none" stroke="#03103a" stroke-opacity="0.6" stroke-width="53" stroke-linejoin="round"/>
+      <use xlink:href="#inf" fill="none" stroke="url(#g-tube)" stroke-width="50" stroke-linejoin="round" filter="url(#f-tube)"/>
+      <!-- 交叉：整条路径一次画完时交叉处两段互相糊在一起，所以在圆盘内重画。
+           先让「\」在「/」上投接触阴影，再把「\」（暗边 + 管体）原样盖上去。
+           管体滤镜输出在管内不透明，圆盘边界处与底图逐像素一致，看不出接缝 -->
+      <g clip-path="url(#clip-cross)" mask="url(#mask-under)">
+        <use xlink:href="#inf-over" fill="none" stroke="#000" stroke-width="54" opacity="0.5" filter="url(#f-contact)"/>
+      </g>
+      <g clip-path="url(#clip-cross)">
+        <use xlink:href="#inf-over" fill="none" stroke="#03103a" stroke-opacity="0.6" stroke-width="53" stroke-linejoin="round"/>
+        <use xlink:href="#inf-over" fill="none" stroke="url(#g-tube)" stroke-width="50" stroke-linejoin="round" filter="url(#f-tube)"/>
+      </g>
+      <!-- 高光点：左环左上、左环顶、右环顶、右环右上。每处一枚柔光 + 一枚亮点 -->
+      <g fill="url(#g-glint)">
+        <ellipse cx="329" cy="447" rx="48.4" ry="21" transform="rotate(-45 329 447)" opacity="0.45"/>
+        <ellipse cx="329" cy="447" rx="22" ry="7" transform="rotate(-45 329 447)"/>
+        <ellipse cx="695" cy="447" rx="48.4" ry="21" transform="rotate(45 695 447)" opacity="0.45"/>
+        <ellipse cx="695" cy="447" rx="22" ry="7" transform="rotate(45 695 447)"/>
+        <ellipse cx="392" cy="421" rx="35.2" ry="15" opacity="0.36"/>
+        <ellipse cx="392" cy="421" rx="16" ry="5" opacity="0.8"/>
+        <ellipse cx="632" cy="421" rx="35.2" ry="15" opacity="0.36"/>
+        <ellipse cx="632" cy="421" rx="16" ry="5" opacity="0.8"/>
+      </g>
+      <!-- 星芒：右环右上主星、左环上方小星、两环之间小星。先放大的柔光版，再正常版 -->
+      <g fill="#fff" opacity="0.55" filter="url(#f-blur-5)">
+        <use xlink:href="#spark" transform="translate(748,394) scale(45.6)"/>
+        <use xlink:href="#spark" transform="translate(346,396) scale(22.8)"/>
+        <use xlink:href="#spark" transform="translate(512,424) scale(15.2)"/>
+      </g>
+      <g fill="#fff" opacity="0.95">
+        <use xlink:href="#spark" transform="translate(748,394) scale(24)"/>
+        <use xlink:href="#spark" transform="translate(346,396) scale(12)"/>
+        <use xlink:href="#spark" transform="translate(512,424) scale(8)"/>
+      </g>
+    </g>
+
+    <!-- ===== 外沿（最上层，压住向外的溢出） ===== -->
+    <g clip-path="url(#clip-book)">
+      <use xlink:href="#book" fill="none" stroke="url(#g-bevel)" stroke-width="26"/>
+    </g>
+    <use xlink:href="#book" fill="none" stroke="url(#g-edge)" stroke-width="3"/>
+  </g>
+</svg>
