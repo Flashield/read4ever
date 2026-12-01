@@ -1,6 +1,6 @@
 /* 侧边面板：书签、收藏书架、历史记录、外观方案 */
 import * as app from "./app";
-import { BUILT_IN_THEMES, findThemeByName, getAllThemeNames, FONT_OPTIONS } from "./themes";
+import { BUILT_IN_THEMES, findThemeByName, getAllThemeNames, FONT_OPTIONS, systemDark } from "./themes";
 import { showDropdown } from "./dropdown";
 import { iconEl } from "./icons";
 import type { BookshelfItem, CustomTheme } from "./types";
@@ -494,6 +494,33 @@ function rebuildThemeSelect(): void {
   }
 }
 
+/* ADR 0005 跟随系统：槽位下拉（内置+已保存自定义方案；不含「自定义」临态） */
+function rebuildSlotSelect(sel: HTMLSelectElement, value: string): void {
+  const s = app.state.store.settings;
+  sel.innerHTML = "";
+  const names = getAllThemeNames(s.customThemes);
+  for (const name of names) {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = name;
+    sel.appendChild(opt);
+  }
+  sel.value = value;
+  if (sel.value !== value && names.length) sel.value = names[0];
+}
+
+function syncShellFollowControls(): void {
+  const s = app.state.store.settings;
+  const isSystem = s.shellMode === "system";
+  ($("shell-mode-select") as HTMLSelectElement).value = s.shellMode;
+  $("light-theme-group").classList.toggle("hidden", !isSystem);
+  $("dark-theme-group").classList.toggle("hidden", !isSystem);
+  if (isSystem) {
+    rebuildSlotSelect($("light-theme-select") as HTMLSelectElement, s.lightThemeName || s.themeName);
+    rebuildSlotSelect($("dark-theme-select") as HTMLSelectElement, s.systemDarkTheme);
+  }
+}
+
 function syncThemeControls(): void {
   const s = app.state.store.settings;
   const t = findThemeByName(s.themeName, s.customThemes);
@@ -517,6 +544,7 @@ function syncThemeControls(): void {
   document.querySelectorAll(".size-preset").forEach((b) => {
     b.classList.toggle("active", Number((b as HTMLElement).dataset.size) === s.fontSize);
   });
+  syncShellFollowControls();
 }
 
 function reapplyLook(): void {
@@ -557,6 +585,27 @@ function initThemePanel(): void {
     app.applyThemeByName(name);
     syncThemeControls();
   });
+  // ADR 0005 跟随系统：模式切换（首切 system 播种亮槽）+ 双槽选择（匹配当前系统态即生效）
+  $("shell-mode-select").addEventListener("change", () => {
+    const s = app.state.store.settings;
+    s.shellMode = ($("shell-mode-select") as HTMLSelectElement).value;
+    if (s.shellMode === "system" && !s.lightThemeName) {
+      s.lightThemeName = findThemeByName(s.themeName, s.customThemes) ? s.themeName : "白纸";
+    }
+    app.applyAppearance();
+    app.persist();
+    syncShellFollowControls();
+  });
+  const slotHandler = (key: "lightThemeName" | "systemDarkTheme", selId: string) => () => {
+    const s = app.state.store.settings;
+    s[key] = ($(selId) as HTMLSelectElement).value;
+    if ((key === "lightThemeName") !== systemDark()) {
+      app.applyAppearance(); // 与当前系统态匹配的槽：立即生效；另一槽只记录待翻转
+    }
+    app.persist();
+  };
+  $("light-theme-select").addEventListener("change", slotHandler("lightThemeName", "light-theme-select"));
+  $("dark-theme-select").addEventListener("change", slotHandler("systemDarkTheme", "dark-theme-select"));
   $("bg-color").addEventListener("input", reapplyLook);
   $("text-color").addEventListener("input", reapplyLook);
   $("font-family").addEventListener("change", reapplyLook);
