@@ -2,7 +2,8 @@
 """iOS 触屏修复批（票 20）—— 浏览器验收。用法：先起**全新**的 dev 服务器（见 README），
 再 `uv run --with playwright python3 -I scripts/verify/verify_ios_touch_fixes.py`。全部 PASS 退出码 0。
 
-覆盖：①抽屉子菜单递归平铺（二级项如「滚动方向」此前是无动作死行，点了只关抽屉）；
+覆盖：①抽屉子菜单可达可点（票 20 时以递归平铺修复无动作死行「点了只关抽屉」，
+8ea4d6f 演进为手风琴二级展开——分组头渲染、点开展开可见二级条目）；
 ②视频/图片媒体画面点按=播放/停止（触屏；图片保留双击缩放优先）；
 ③触屏沉浸全屏：热区轻点呼出+自动收回（此前触屏热区被禁、文字视图零出口）、
 插件工具条与媒体坞沉浸即藏（横屏体验优化：此前触屏特意常显，轻点上/下缘呼出）；
@@ -155,9 +156,30 @@ with sync_playwright() as p:
     drawer_open(page, "插件")
     rows = drawer_rows(page)
     texts = drawer_texts(page)
-    check("T2 「滚动方向」渲染为组标题（递归平铺，非死行）",
-          any(r["cls"] == "drawer-subhead sub" and r["text"] == "滚动方向" for r in rows),
+    check("T2 「滚动方向」渲染为手风琴分组头（8ea4d6f 二级展开，非死行）",
+          any("drawer-group" in r["cls"] and r["text"] == "滚动方向" for r in rows),
           texts)
+    # 手风琴展开=真触屏路径（此前 drawer_click_row 点的是 DOM 隐藏行，手指点不到）：
+    # 「滚动方向」组嵌在「图片查看」组内——先展开外层，再点内层组头，三条方向条目真实
+    # 可见（offsetParent 非空：祖先 display:none 时为 null）
+    check("T2b 两级手风琴点开「图片查看→滚动方向」（三条方向条目真实可见）",
+          page.evaluate(
+              """() => {
+                  const head = (t) => [...document.querySelectorAll('#drawer-body .drawer-group')]
+                      .find(x => x.textContent.includes(t));
+                  const outer = head('图片查看');
+                  if (!outer) return false;
+                  outer.click();
+                  const h = head('滚动方向');
+                  if (!h) return false;
+                  h.click();
+                  const b = h.nextElementSibling;
+                  if (!b || !b.classList.contains('drawer-group-body')
+                      || b.classList.contains('hidden')) return {step: 'body', b: !!b};
+                  const rows = [...b.querySelectorAll('.dropdown-item')];
+                  return rows.length === 3 && rows.every(r => r.offsetParent !== null);
+              }""",
+          ))
     check("T3 二级子条目齐（从上向下/从左至右/从右至左）",
           all(t in texts for t in ("从上向下", "从左至右", "从右至左")), texts)
     check("T4 其余二级组齐（幻灯间隔/滚屏速度/默认倍速/播放窗口）",

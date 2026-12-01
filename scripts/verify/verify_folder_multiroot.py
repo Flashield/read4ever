@@ -55,7 +55,10 @@ with sync_playwright() as p:
         return page.evaluate("() => window.__RB_FOLDER_LAST__ ?? null")
 
     def pick():
-        page.click("#btn-folder")  # 工具栏 📁 → mock 目录选择循环出下一个目录
+        # 工具栏 📁 自 fdb964a（文件夹/SMB 按钮合并）起只开面板恢复上次标签，不再直弹
+        # 目录选择；「添加文件夹」入口在面板头 #folder-pick（桌面恒见，移动端被替换为书库）
+        page.click("#btn-folder")
+        page.click("#folder-pick")  # mock 目录选择循环出下一个目录
         page.wait_for_timeout(400)
 
     def click_row(path):
