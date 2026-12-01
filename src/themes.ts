@@ -78,6 +78,20 @@ export const BUILT_IN_THEMES: Theme[] = [
   { name: "深灰", bg: "#2b2b2b", text: "#b0b0b0", fontFamily: FONT_YAHEI, fontSize: 18, lineSpacing: 1.8 },
 ];
 
+/** 外壳明暗判定（ADR 0004 外壳明暗联动）：阅读主题背景亮度 (0.299R+0.587G+0.114B)/255 ≥ 0.5 判亮。
+ * 12 个内置主题（7 亮 5 暗）全落判据清晰侧；自定义主题用 customBg 同口径现算。
+ * 解析失败（非 hex）保守按暗处理。 */
+export function isLightBg(bg: string): boolean {
+  const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(bg.trim());
+  if (!m) return false;
+  let hex = m[1];
+  if (hex.length === 3) hex = hex.replace(/./g, (c) => c + c);
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.5;
+}
+
 export function applyTheme(theme: Theme): void {
   const content = document.getElementById("reader-content");
   const container = document.getElementById("reader-container");
@@ -94,6 +108,15 @@ export function applyTheme(theme: Theme): void {
   // 同时更新 CSS 变量供其他地方引用
   document.documentElement.style.setProperty("--reader-bg", theme.bg);
   document.documentElement.style.setProperty("--reader-text", theme.text);
+  // 外壳明暗联动（ADR 0004）：判亮即翻亮色令牌块；localStorage 缓存供 index.html
+  // 内联预绘脚本在 CSS 加载前设 data-shell，免亮主题用户每次启动先闪深色外壳
+  const shell = isLightBg(theme.bg) ? "light" : "dark";
+  document.documentElement.dataset.shell = shell;
+  try {
+    localStorage.setItem("rb-shell-mode", shell);
+  } catch {
+    /* 存储不可用（隐私模式等）时跳过缓存，仅当次会话生效 */
+  }
 }
 
 export function findThemeByName(name: string, customThemes: Theme[] = []): Theme | undefined {

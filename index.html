@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Read4Ever - 文本阅读器</title>
+    <!-- 外壳明暗预绘（ADR 0004）：CSS 加载前按上次外壳明暗设 data-shell，免亮主题用户启动先闪深色。
+         applyTheme 判定后写 localStorage rb-shell-mode；无缓存/解析异常按深色（深色=既有观感） -->
+    <script>
+      try {
+        document.documentElement.dataset.shell =
+          localStorage.getItem("rb-shell-mode") === "light" ? "light" : "dark";
+      } catch (e) {
+        document.documentElement.dataset.shell = "dark";
+      }
+    </script>
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts" defer></script>
   </head>

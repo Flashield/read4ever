@@ -33,6 +33,9 @@
   --danger-soft: rgba(255, 107, 107, 0.45);
   --success: #7ec97e;
   --warning: #e5a03c;
+  /* 彩底墨水：饱和色背景上的文字色。深色值=ui-text 同值（保深色像素不变），亮色块翻白 */
+  --accent-ink: #e6e6e8;
+  --danger-ink: #e6e6e8;
   --radius-s: 4px;
   --radius-m: 6px;
   --radius-l: 10px;
@@ -72,6 +75,46 @@
   --dur-slow: 280ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ===== 亮色外壳令牌（视觉现代化 #23，ADR 0004 外壳明暗联动）=====
+   applyTheme 按阅读主题背景亮度判亮时启用（html[data-shell="light"]）。
+   值组「A 暖纸书房」（2026-12-01 设计探索定案：暖象牙外壳托羊皮纸阅读区，基调「精致克制阅读器风」）。
+   恒定不翻转（明暗共值）：媒体舞台 --media-bg、--video-black、--shadow-media（深色画布行业惯例）、
+   关键词色盘 --kw-pal-0..5 与 --kw-mark-ink（彩底芯片自足）、drop-hint/toast/backdrop 覆盖层（罩在内容上）、
+   radius/dur/ease 尺寸节奏令牌。守卫脚本将本块视同令牌定义区豁免 */
+html[data-shell="light"] {
+  --ui-bg: #f1ede4;
+  --panel-bg: #f6f3ec;
+  --surface-raised: #faf8f2;
+  --surface-inset: #e7e2d6;
+  --ui-text: #403c34;
+  --ui-text-dim: #7d766a;
+  --ui-text-faint: #a39b8d;
+  --ui-border: #ddd6c9;
+  --ui-hover: rgba(64, 60, 52, 0.06);
+  --ui-hover-strong: rgba(64, 60, 52, 0.11);
+  --accent: #1467a8;
+  --accent-soft: rgba(20, 103, 168, 0.1);
+  --accent-ink: #ffffff;
+  --danger: #d64545;
+  --danger-dim: #b45353;
+  --danger-hover: #c0392b;
+  --danger-soft: rgba(214, 69, 69, 0.4);
+  --danger-ink: #ffffff;
+  --success: #2f8a4d;
+  --warning: #b07d2b;
+  --shadow-panel-r: -6px 0 20px rgba(88, 70, 40, 0.1);
+  --shadow-panel-l: 6px 0 20px rgba(88, 70, 40, 0.1);
+  --shadow-float: 0 2px 6px rgba(88, 70, 40, 0.08), 0 10px 28px rgba(88, 70, 40, 0.12);
+  --shadow-modal: 0 4px 12px rgba(88, 70, 40, 0.1), 0 20px 56px rgba(88, 70, 40, 0.16);
+  --card-bg: rgba(0, 0, 0, 0.04);
+  --card-bg-hover: rgba(0, 0, 0, 0.08);
+  --scrollbar-thumb: rgba(64, 60, 52, 0.22);
+  --scrollbar-thumb-hover: rgba(64, 60, 52, 0.36);
+  --glass-topbar-bg: rgba(246, 243, 236, 0.82);
+  --glass-statusbar-bg: rgba(246, 243, 236, 0.78);
+  --glass-float-bg: rgba(250, 248, 242, 0.92);
 }
 
 * {
@@ -829,7 +872,7 @@ body.folder-open #media-dock {
 .ft-row.located .ft-name,
 .fl-row.located .fl-name,
 .ft-row.located .ft-ico {
-  color: var(--ui-text);
+  color: var(--accent-ink);
 }
 
 .ft-rename-input {
@@ -1535,7 +1578,7 @@ body.folder-open #media-dock {
 
 .list-item .item-delete:hover {
   background: var(--danger-hover);
-  color: var(--ui-text);
+  color: var(--danger-ink);
 }
 
 .list-item-info {
@@ -1607,6 +1650,7 @@ body.folder-open #media-dock {
 
 .size-preset:hover {
   background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .size-preset.active {
@@ -1627,6 +1671,7 @@ body.folder-open #media-dock {
 
 #save-custom-theme:hover {
   background: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ========== 局部编辑弹窗 ========== */
@@ -1711,6 +1756,7 @@ body.folder-open #media-dock {
 
 #edit-save-btn:hover {
   background: var(--accent);
+  color: var(--accent-ink);
   filter: brightness(1.1);
 }
 

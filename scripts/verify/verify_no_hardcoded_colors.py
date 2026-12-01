@@ -6,8 +6,9 @@
 阅读主题驱动（GLOSSARY「界面分层」），其专属色不进外壳令牌、原地保留。
 
 本脚本验证（纯静态，无需 dev 服务器）：
-  1) styles.css 正文（:root 令牌定义区之外）不得新增硬编码色值；
-     豁免仅限阅读区专属块：.find-highlight（查找高亮芯片，自带配色不随外壳换肤）、
+  1) styles.css 正文（令牌定义区之外）不得新增硬编码色值；令牌定义区 = :root（深色）
+     与 html[data-shell="light"]（亮色覆盖块，ADR 0004 外壳明暗联动）；
+     阅读区专属块豁免：.find-highlight（查找高亮芯片，自带配色不随外壳换肤）、
      .reader-content::-webkit-scrollbar（阅读区滚动条随主题亮底用暗色拇指）、
      mark.kw-flash 与 @keyframes kw-flash（正文跳转闪示）
   2) styles.css 不得出现 var() 带硬编码色回退值（var(--x, #888) 这类僵尸回退——
@@ -43,6 +44,8 @@ EXEMPT_OWNER_SUBSTR = (
     "mark.kw-flash",
 )
 EXEMPT_KEYFRAMES = "@keyframes kw-flash"
+# 令牌定义区：:root（深色）与 html[data-shell="light"]（亮色覆盖块，ADR 0004）整体豁免
+TOKEN_DEF_OWNERS = (":root", 'html[data-shell="light"]')
 # TS 整文件豁免 + 按文件字面量豁免（自定义阅读主题取色器默认值，阅读主题体系）
 TS_EXEMPT_FILES = {"themes.ts", "app.ts", "mock_backend.ts"}
 TS_LITERAL_ALLOW = {"panels.ts": {'"#ffffff"', '"#000000"'}}
@@ -76,7 +79,9 @@ def css_owners(css_text):
 
 def owner_exempt(stack):
     return any(
-        o == ":root" or o.startswith(EXEMPT_KEYFRAMES) or any(s in o for s in EXEMPT_OWNER_SUBSTR)
+        o in TOKEN_DEF_OWNERS
+        or o.startswith(EXEMPT_KEYFRAMES)
+        or any(s in o for s in EXEMPT_OWNER_SUBSTR)
         for o in stack
     )
 
@@ -93,7 +98,7 @@ def check_styles_css():
         m = COLOR_RE.search(line)
         if m:
             body_hits.append((i, stack[-1], m.group(0), line.strip()))
-    check("styles.css 正文无新增硬编码色值（豁免:root/阅读区专属块）",
+    check("styles.css 正文无新增硬编码色值（豁免令牌定义区:root/亮色块/阅读区专属块）",
           not body_hits, body_hits)
     check("styles.css 无 var() 硬编码色回退（僵尸回退禁令）",
           not fallback_hits, fallback_hits)
