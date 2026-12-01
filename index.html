@@ -349,6 +349,12 @@
           <span id="line-spacing-val">1.8</span>
         </div>
         <div class="setting-group">
+          <label>页边距 (em)</label>
+          <!-- 水平边距（#22 修订）：settings.readerPadX → --reader-pad-x，em 制随字号缩放 -->
+          <input type="range" id="reader-pad-x" min="0.5" max="8" step="0.1" value="2.2" />
+          <span id="reader-pad-x-val">2.2</span>
+        </div>
+        <div class="setting-group">
           <label>字号快捷档</label>
           <div class="size-presets">
             <button class="size-preset" data-size="14">小</button>
@@ -362,6 +368,8 @@
           <label>自定义方案名称</label>
           <input type="text" id="custom-theme-name" placeholder="方案名称..." />
           <button id="save-custom-theme">保存方案</button>
+          <!-- 删除当前选中的自定义方案（内置 12 例不可删）：两段式确认，选中内置方案时隐藏 -->
+          <button id="delete-custom-theme" class="hidden">删除方案</button>
         </div>
       </div>
     </div>

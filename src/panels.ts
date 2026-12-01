@@ -521,6 +521,15 @@ function syncShellFollowControls(): void {
   }
 }
 
+/* 删除自定义方案的两段式武装状态：首点变「确认删除？」，再点执行；
+   syncThemeControls（换选方案/面板重开）一律解除武装防误删 */
+let deleteThemeArmed = false;
+
+function disarmDeleteTheme(): void {
+  deleteThemeArmed = false;
+  ($("delete-custom-theme") as HTMLElement).textContent = "删除方案";
+}
+
 function syncThemeControls(): void {
   const s = app.state.store.settings;
   const t = findThemeByName(s.themeName, s.customThemes);
@@ -541,9 +550,14 @@ function syncThemeControls(): void {
   $("font-size-val").textContent = String(s.fontSize);
   ($("line-spacing") as HTMLInputElement).value = String(s.lineSpacing);
   $("line-spacing-val").textContent = String(s.lineSpacing);
+  ($("reader-pad-x") as HTMLInputElement).value = String(s.readerPadX);
+  $("reader-pad-x-val").textContent = String(s.readerPadX);
   document.querySelectorAll(".size-preset").forEach((b) => {
     b.classList.toggle("active", Number((b as HTMLElement).dataset.size) === s.fontSize);
   });
+  // 删除方案只对自定义方案可见（内置 12 例不可删）；换选即解除两段式武装
+  $("delete-custom-theme").classList.toggle("hidden", !s.customThemes.some((t) => t.name === s.themeName));
+  disarmDeleteTheme();
   syncShellFollowControls();
 }
 
@@ -552,20 +566,26 @@ function reapplyLook(): void {
   const bg = ($("bg-color") as HTMLInputElement).value;
   const text = ($("text-color") as HTMLInputElement).value;
   const t = findThemeByName(s.themeName, s.customThemes);
+  // 先落账再应用（顺序病根修复，2026-12-01 用户实测报病）：applyAppearance /
+  // applyCustomLook 会同步派发 rb-theme-changed，面板开着时监听里 syncThemeControls
+  // 以 settings 回填控件——旧顺序「先应用后落账」让回填把滑杆弹回旧值、随后的赋值
+  // 读到的正是被弹回的值，字号/行距/页边距拖动永不生效
+  s.fontFamily = ($("font-family") as HTMLSelectElement).value;
+  s.fontSize = Number(($("font-size") as HTMLInputElement).value);
+  s.lineSpacing = Number(($("line-spacing") as HTMLInputElement).value);
+  s.readerPadX = Number(($("reader-pad-x") as HTMLInputElement).value) || s.readerPadX;
   if (t && t.bg === bg && t.text === text) {
     app.applyAppearance();
   } else {
     app.applyCustomLook(bg, text);
+    app.applyAppearance(); // applyCustomLook 落 customBg/Text 后按 settings 全量重应用
   }
-  s.fontFamily = ($("font-family") as HTMLSelectElement).value;
-  s.fontSize = Number(($("font-size") as HTMLInputElement).value);
-  s.lineSpacing = Number(($("line-spacing") as HTMLInputElement).value);
   $("font-size-val").textContent = String(s.fontSize);
   $("line-spacing-val").textContent = String(s.lineSpacing);
+  $("reader-pad-x-val").textContent = String(s.readerPadX);
   document.querySelectorAll(".size-preset").forEach((b) => {
     b.classList.toggle("active", Number((b as HTMLElement).dataset.size) === s.fontSize);
   });
-  app.applyAppearance();
   document.dispatchEvent(new CustomEvent("rb-theme-changed"));
 }
 
@@ -617,6 +637,31 @@ function initThemePanel(): void {
     $("line-spacing-val").textContent = ($("line-spacing") as HTMLInputElement).value;
     reapplyLook();
   });
+  $("reader-pad-x").addEventListener("input", () => {
+    $("reader-pad-x-val").textContent = ($("reader-pad-x") as HTMLInputElement).value;
+    reapplyLook();
+  });
+  // 删除当前选中的自定义方案（#22 修订）：两段式确认——首点武装（文案变「确认删除？」），
+  // 再点执行；换选方案/面板重开由 syncThemeControls → disarmDeleteTheme 解除武装。
+  // 删除时清扫全部引用：当前主题回退白纸，跟随系统双槽指向被删方案一并回内置默认
+  $("delete-custom-theme").addEventListener("click", () => {
+    if (!deleteThemeArmed) {
+      deleteThemeArmed = true;
+      $("delete-custom-theme").textContent = "确认删除？";
+      return;
+    }
+    disarmDeleteTheme();
+    const s = app.state.store.settings;
+    const name = s.themeName;
+    if (!s.customThemes.some((t) => t.name === name)) return; // 内置方案不可删
+    s.customThemes = s.customThemes.filter((t) => t.name !== name);
+    if (s.lightThemeName === name) s.lightThemeName = "白纸";
+    if (s.systemDarkTheme === name) s.systemDarkTheme = "夜间黑";
+    if (s.themeName === name) s.themeName = "白纸";
+    app.applyAppearance();
+    app.persist();
+    syncThemeControls();
+  });
   document.querySelectorAll(".size-preset").forEach((b) => {
     b.addEventListener("click", () => {
       ($("font-size") as HTMLInputElement).value = (b as HTMLElement).dataset.size || "18";
@@ -650,6 +695,7 @@ function initThemePanel(): void {
     app.persist();
     app.toast(`已保存方案「${name}」`);
     rebuildThemeSelect();
+    syncThemeControls(); // 保存即选中（themeName=name）：删除按钮显隐等控件态跟着刷新
   });
 }
 

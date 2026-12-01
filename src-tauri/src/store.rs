@@ -107,6 +107,9 @@ pub struct Settings {
     pub font_family: String,
     pub font_size: f64,
     pub line_spacing: f64,
+    /// 阅读区水平页边距（em；#22 修订：行宽上限取消后用户可调，2.2 ≈ 旧 40px）
+    #[serde(default = "default_reader_pad_x")]
+    pub reader_pad_x: f64,
     pub scroll_speed: f64,
     pub scroll_mode: String, // "continuous" | "page"
     pub page_interval: f64,  // 秒
@@ -205,6 +208,10 @@ fn default_system_dark_theme() -> String {
     "夜间黑".to_string()
 }
 
+fn default_reader_pad_x() -> f64 {
+    2.2
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -218,6 +225,7 @@ impl Default for Settings {
             font_family: "SimSun".to_string(),
             font_size: 18.0,
             line_spacing: 1.8,
+            reader_pad_x: 2.2,
             scroll_speed: 135.0, // 滚屏基准速度（像素/秒）
             scroll_mode: "continuous".to_string(),
             page_interval: 10.0,

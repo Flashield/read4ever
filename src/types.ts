@@ -26,6 +26,7 @@ export interface Settings {
   fontFamily: string;
   fontSize: number;
   lineSpacing: number;
+  readerPadX: number; // 阅读区水平页边距（em；#22 修订：行宽上限取消后用户可调，2.2em ≈ 旧 40px）
   scrollSpeed: number;
   scrollMode: string; // "continuous" | "page"
   pageInterval: number; // 秒

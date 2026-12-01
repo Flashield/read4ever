@@ -45,6 +45,7 @@ function defaultStore(): StoreData {
       fontFamily: FONT_SONG,
       fontSize: 18,
       lineSpacing: 1.8,
+      readerPadX: 2.2, // 阅读区水平页边距（em；#22 修订：行宽上限取消后用户可调，2.2em ≈ 旧 40px）
       scrollSpeed: 135, // 滚屏速度（像素/秒）
       scrollMode: "continuous",
       pageInterval: 10,
@@ -208,6 +209,10 @@ export function applyAppearance(): void {
   } else {
     applyTheme({ name, bg: "#ffffff", text: "#000000", fontFamily: s.fontFamily, fontSize: s.fontSize, lineSpacing: s.lineSpacing });
   }
+  // 页边距 var（#22 修订）：行宽上限取消后水平边距用户可调（外观面板滑杆落
+  // settings.readerPadX），em 制随字号缩放；非法值兜底默认
+  const padX = Number.isFinite(s.readerPadX) && s.readerPadX >= 0.5 ? s.readerPadX : 2.2;
+  document.documentElement.style.setProperty("--reader-pad-x", padX + "em");
   // 跟随系统模式标记（ADR 0005）：预绘脚本见 "system" 即现判系统明暗取分态缓存
   try {
     localStorage.setItem("rb-shell-follow", s.shellMode === "system" ? "system" : "");

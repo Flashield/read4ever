@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
-"""阅读排版精修回归（2026-12-01 #22）。
+"""阅读排版精修回归（2026-12-01 #22；同日修订：行宽上限居中方案经用户实测否决撤销——
+居中把滚动条拉离窗口右缘判为位置不正确。页边距改为用户可调 settings.readerPadX）。
 
 验什么：
-- 页边距 em 化：默认 18px 字号 computed padding ≈ 30/40px（像素级迁移）；字号改 28 后
-  ≈ 46.7/62.2（随字号缩放，走 applyAppearance 同一接线）
-- 行宽上限：42em 盒宽居中（1280 视口下左右留白相等、滚动容器盒宽 756px）；
-  字号 28 时 max-width = 1176px 仍居中；窄视口自然失效（盒宽贴满视口）
-- 移动布局边距收紧：12/18px 固定值（媒体查询覆写）
-- 页模式翻页页栅步进：scrollTop 步进 = clientHeight − 上下内边距（旧实现 clientHeight
-  在 30px 上下边距下每页漏一条 padding 带的内容）
-- 双页列栅步进：scrollLeft 步进 = clientWidth − 左右内边距 + 列距（旧实现 clientWidth
-  每次多走一个列距、文字相对列栅逐页错位）
+- 页边距 em 化：默认 18px 字号 computed padding ≈ 30/39.6（垂直 1.667em / 水平 var 默认 2.2em，
+  与旧 30/40px 像素级同口径）；字号 28 → ≈46.7/61.6（随字号缩放）
+- 页边距旋钮：settings.readerPadX=5 → applyAppearance → 水平 padding=90px（var 接线）
+- 页模式翻页页栅步进：scrollTop 步进 = clientHeight − 上下内边距（旧实现每页漏一行）
+- 双页列栅步进：scrollLeft 步进 = clientWidth − 左右内边距 + 列距（旧实现每次错位一列距）
+- 移动布局边距收紧：12/18px 固定值（媒体查询覆写，不随 var 放大）
 
 跑法：npm run dev 后 python3 -I scripts/verify/verify_reading_typography.py
 （跑前重启 dev 服务器——HMR ?t= 分实例坑见 verify/README）
 """
-import math
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -40,13 +37,11 @@ def content_metrics(page):
         """() => {
           const e = document.getElementById("reader-content");
           const cs = getComputedStyle(e);
-          const r = e.getBoundingClientRect();
           return {
             padTop: parseFloat(cs.paddingTop), padBottom: parseFloat(cs.paddingBottom),
             padLeft: parseFloat(cs.paddingLeft), padRight: parseFloat(cs.paddingRight),
             gap: parseFloat(cs.columnGap) || 0,
-            maxWidth: parseFloat(cs.maxWidth), fontSize: parseFloat(cs.fontSize),
-            left: r.left, width: r.width,
+            fontSize: parseFloat(cs.fontSize),
             clientW: e.clientWidth, clientH: e.clientHeight,
             scrollH: e.scrollHeight, scrollW: e.scrollWidth,
           };
@@ -62,6 +57,17 @@ def set_font_size(page, px):
              m.applyAppearance();
            })""",
         px,
+    )
+    page.wait_for_timeout(150)
+
+
+def set_pad_x(page, em):
+    page.evaluate(
+        """(em) => import('/src/app.ts').then((m) => {
+             m.state.store.settings.readerPadX = em;
+             m.applyAppearance();
+           })""",
+        em,
     )
     page.wait_for_timeout(150)
 
@@ -85,25 +91,28 @@ with sync_playwright() as p:
     page.wait_for_timeout(1300)  # boot 约需 1 秒
 
     m = content_metrics(page)
-    check("D1 默认 18px 字号 padding ≈ 30/40（em 迁移像素级）",
-          approx(m["padTop"], 30, 0.5) and approx(m["padLeft"], 40, 0.5),
+    check("D1 默认 18px 字号 padding ≈ 30/39.6（em 迁移同口径）",
+          approx(m["padTop"], 1.667 * 18, 0.5) and approx(m["padLeft"], 2.2 * 18, 0.5),
           f"padTop={m['padTop']} padLeft={m['padLeft']}")
-    check("D2 默认 max-width = 42em = 756px", approx(m["maxWidth"], 756, 0.5),
-          f"maxWidth={m['maxWidth']}")
-    check("D3 盒居中：左右留白相等（1280 视口）", approx(m["left"], (1280 - m["width"]) / 2, 2),
-          f"left={m['left']} width={m['width']}")
+    check("D2 阅读区全宽（行宽上限已撤销，滚动条贴窗口右缘）",
+          approx(m["clientW"], 1280, 2),
+          f"clientW={m['clientW']}")
 
     open_book(page)
     m = content_metrics(page)
     set_font_size(page, 28)
     m28 = content_metrics(page)
-    check("D4 字号 28 时 padding 随字号缩放（≈46.7/62.2）",
-          approx(m28["padTop"], 1.667 * 28, 0.6) and approx(m28["padLeft"], 2.222 * 28, 0.6),
+    check("D3 字号 28 时 padding 随字号缩放（≈46.7/61.6）",
+          approx(m28["padTop"], 1.667 * 28, 0.6) and approx(m28["padLeft"], 2.2 * 28, 0.6),
           f"padTop={m28['padTop']} padLeft={m28['padLeft']}")
-    check("D5 字号 28 时 max-width = 1176px 仍居中",
-          approx(m28["maxWidth"], 42 * 28, 0.5) and approx(m28["left"], (1280 - m28["width"]) / 2, 2),
-          f"maxWidth={m28['maxWidth']} left={m28['left']}")
     set_font_size(page, 18)  # 还原，后续几何按 18px 口径
+
+    set_pad_x(page, 5)
+    mp5 = content_metrics(page)
+    check("D4 页边距旋钮：readerPadX=5 → 水平 padding=90px（var 接线）",
+          approx(mp5["padLeft"], 90, 0.5) and approx(mp5["padRight"], 90, 0.5),
+          f"padLeft={mp5['padLeft']} padRight={mp5['padRight']}")
+    set_pad_x(page, 2.2)  # 还原
 
     # 页模式页栅步进：步进 = clientHeight − 上下 padding（旧实现 = clientHeight 漏行）
     page.evaluate("() => { document.getElementById('reader-content').scrollTop = 0; }")
@@ -112,29 +121,26 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)  # 翻页已补间化（#26）：等 280ms 补间走完再断言终位
     st1 = page.evaluate("() => document.getElementById('reader-content').scrollTop")
     expect1 = m["clientH"] - m["padTop"] - m["padBottom"]
-    check("D6 页模式步进 = 视口 − 上下边距（不漏行）", approx(st1, expect1, 1.5),
+    check("D5 页模式步进 = 视口 − 上下边距（不漏行）", approx(st1, expect1, 1.5),
           f"scrollTop {st0}→{st1} 期望 {expect1}")
     page.evaluate("() => import('/src/reader.ts').then((r) => r.pageDown())")
     page.wait_for_timeout(400)
     st2 = page.evaluate("() => document.getElementById('reader-content').scrollTop")
     max_scroll = m["scrollH"] - m["clientH"]
     expect2 = min(max_scroll, 2 * expect1)
-    check("D7 连续翻页步进一致（或末页钳制）", approx(st2, expect2, 2),
+    check("D6 连续翻页步进一致（或末页钳制）", approx(st2, expect2, 2),
           f"scrollTop {st1}→{st2} 期望 {expect2}")
 
     # 双页列栅步进：步进 = clientWidth − 左右 padding + 列距
     page.evaluate("() => import('/src/reader.ts').then((r) => r.setDual(true))")
     page.wait_for_timeout(100)
     md = content_metrics(page)
-    check("D8 双页合计上限 82em = 1476px（超视口则贴满）",
-          md["maxWidth"] > 1400 or approx(md["maxWidth"], 82 * 18, 0.5),
-          f"maxWidth={md['maxWidth']}")
     page.evaluate("() => { const e = document.getElementById('reader-content'); e.scrollLeft = 0; }")
     page.evaluate("() => import('/src/reader.ts').then((r) => r.pageDown())")
     page.wait_for_timeout(400)
     sl1 = page.evaluate("() => document.getElementById('reader-content').scrollLeft")
     expect_sl = md["clientW"] - md["padLeft"] - md["padRight"] + md["gap"]
-    check("D9 双页列步进 = 视口 − 左右边距 + 列距（不错位）", approx(sl1, expect_sl, 1.5),
+    check("D7 双页列步进 = 视口 − 左右边距 + 列距（不错位）", approx(sl1, expect_sl, 1.5),
           f"scrollLeft→{sl1} 期望 {expect_sl}")
     page.evaluate("() => import('/src/reader.ts').then((r) => r.setDual(false))")
     d.close()
@@ -145,16 +151,12 @@ with sync_playwright() as p:
     mp.goto(BASE)
     mp.wait_for_timeout(1300)
     mm = content_metrics(mp)
-    check("M1 移动布局边距收紧 12/18px 固定值",
+    check("M1 移动布局边距收紧 12/18px 固定值（不随 var 放大）",
           approx(mm["padTop"], 12, 0.5) and approx(mm["padLeft"], 18, 0.5),
           f"padTop={mm['padTop']} padLeft={mm['padLeft']}")
-    check("M2 行宽上限窄视口自然失效（盒宽贴满视口）", approx(mm["width"], 390, 1),
-          f"width={mm['width']}")
     c.close()
     browser.close()
 
 failed = [r for r in results if not r[1]]
 print(f"\n{len(results) - len(failed)}/{len(results)} PASS")
 sys.exit(1 if failed else 0)
-
-# 注：翻页断言等待 400ms 是 #26 补间化后的适配（280ms 补间走完再取终位）。
