@@ -1726,7 +1726,8 @@ body.folder-open #media-dock {
   color: var(--accent);
 }
 
-#save-custom-theme {
+#save-custom-theme,
+#delete-custom-theme {
   margin-top: 4px;
   padding: 4px 10px;
   border: 1px solid var(--ui-border);
@@ -1737,7 +1738,8 @@ body.folder-open #media-dock {
   font-size: 12px;
 }
 
-#save-custom-theme:hover {
+#save-custom-theme:hover,
+#delete-custom-theme:hover {
   background: var(--accent);
   color: var(--accent-ink);
 }
