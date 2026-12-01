@@ -2,6 +2,7 @@
 import { api } from "./api";
 import * as app from "./app";
 import { showDropdown, type MenuItemDef } from "./dropdown";
+import { iconHtml } from "./icons";
 import { canOpenFile } from "./plugins/registry";
 import { applyPanelWidth, initPanelResize, panelWidth } from "./panels";
 import { isMobile } from "./platform";
@@ -320,7 +321,7 @@ async function renderInplace(): Promise<void> {
     meta.textContent = e.size ? fmtSize(e.size) : "";
     const more = document.createElement("button");
     more.className = "ft-more";
-    more.textContent = "⋯";
+    more.innerHTML = iconHtml("i-ellipsis");
     more.title = "操作菜单";
     row.append(nm, meta, more);
     frag.appendChild(row);
@@ -415,7 +416,7 @@ async function renderTree(): Promise<void> {
   box.innerHTML = "";
   nodeRows.clear();
   if (!roots.length) {
-    box.innerHTML = '<div class="kw-empty">点击上方「📂 添加文件夹」，书籍目录可添加多个并列浏览</div>';
+    box.innerHTML = '<div class="kw-empty">点击上方「添加文件夹」，书籍目录可添加多个并列浏览</div>';
     return;
   }
   for (const r of roots) {
@@ -472,17 +473,17 @@ function treeRow(
   row.style.paddingLeft = depth * 14 + 4 + "px";
   const arrow = document.createElement("span");
   arrow.className = "ft-arrow";
-  arrow.textContent = isDir ? (isExpanded ? "▾" : "▸") : "";
+  arrow.innerHTML = isDir ? iconHtml(isExpanded ? "i-chevron-down" : "i-chevron-right") : "";
   const ico = document.createElement("span");
   ico.className = "ft-ico";
-  ico.textContent = isDir ? "📁" : readable ? "📄" : "▫";
+  ico.innerHTML = isDir ? iconHtml("i-folder") : readable ? iconHtml("i-file") : iconHtml("i-file-x");
   const nm = document.createElement("span");
   nm.className = "ft-name";
   nm.textContent = name;
   nm.title = name;
   const more = document.createElement("button");
   more.className = "ft-more";
-  more.textContent = "⋯";
+  more.innerHTML = iconHtml("i-ellipsis");
   more.title = "操作菜单";
   row.append(arrow, ico, nm, more);
   return row;
@@ -525,7 +526,7 @@ function listRow(f: ListItem): HTMLElement {
   meta.textContent = `${fmtSize(f.size)} · ${fmtDate(f.mtime)}`;
   const more = document.createElement("button");
   more.className = "ft-more";
-  more.textContent = "⋯";
+  more.innerHTML = iconHtml("i-ellipsis");
   more.title = "操作菜单";
   row.append(nm, meta, more);
   return row;
@@ -781,7 +782,7 @@ export function initFolderPanel(): void {
   $("lptab-local").addEventListener("click", () => void switchSideTab("local"));
   $("lptab-smb").addEventListener("click", () => void switchSideTab("smb"));
   // 移动端按钮语义不同：没有目录选择，按钮=回到书库根
-  if (isMobile()) $("folder-pick").textContent = "📚 书库";
+  if (isMobile()) $("folder-pick").innerHTML = iconHtml("i-library") + "书库";
   $("folder-pick").addEventListener("click", () => void pickFolder());
   $("folder-refresh").addEventListener("click", () => void refresh());
   $("folder-recursive").addEventListener("change", () => {

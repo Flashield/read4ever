@@ -295,7 +295,7 @@ function rebuildChips(): void {
   box.innerHTML = g.keywords
     .map(
       (kw, i) =>
-        `<span class="kw-chip">${escapeHtml(kw)}<button data-i="${i}" title="删除该关键词">✕</button></span>`
+        `<span class="kw-chip">${escapeHtml(kw)}<button data-i="${i}" title="删除该关键词"><svg class="icon"><use href="#i-x"/></svg></button></span>`
     )
     .join("");
 }

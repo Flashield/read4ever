@@ -2,6 +2,7 @@
 import * as app from "./app";
 import { BUILT_IN_THEMES, findThemeByName, getAllThemeNames, FONT_OPTIONS } from "./themes";
 import { showDropdown } from "./dropdown";
+import { iconEl } from "./icons";
 import type { BookshelfItem, CustomTheme } from "./types";
 
 function $(id: string): HTMLElement {
@@ -120,7 +121,7 @@ function rowEl(name: string, desc: string, onDelete?: () => void, onClick?: () =
   if (onDelete) {
     const btn = document.createElement("button");
     btn.className = "item-delete";
-    btn.textContent = "✕";
+    btn.replaceChildren(iconEl("i-x"));
     btn.title = "删除";
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -242,14 +243,14 @@ function renderShelfBar(): void {
   const ops = document.createElement("span");
   ops.className = "shelf-ops";
   const rn = document.createElement("button");
-  rn.textContent = "✎";
+  rn.replaceChildren(iconEl("i-pencil"));
   rn.title = "重命名当前书架";
   rn.addEventListener("click", () => {
     shelfEdit = { mode: "rename", id: active.id };
     renderBookshelf();
   });
   const del = document.createElement("button");
-  del.textContent = "🗑";
+  del.replaceChildren(iconEl("i-trash-2"));
   del.title = shelves.length <= 1 ? "至少保留一个书架" : "删除当前书架（条目随之删除）";
   if (shelves.length <= 1) del.disabled = true;
   del.addEventListener("click", (e) => {
@@ -302,7 +303,7 @@ function renderTagFilter(): void {
   });
 }
 
-/* 书架条目行：名称 + 标签 chips + 🏷 编辑 + ✕ 删除（不用通用 rowEl，需塞标签） */
+/* 书架条目行：名称 + 标签 chips + 标签编辑 + 删除按钮（不用通用 rowEl，需塞标签） */
 function renderBookshelfItemRow(item: BookshelfItem): HTMLElement {
   const shelfId = app.activeShelf().id;
   const row = document.createElement("div");
@@ -331,7 +332,7 @@ function renderBookshelfItemRow(item: BookshelfItem): HTMLElement {
   row.appendChild(info);
   const tagBtn = document.createElement("button");
   tagBtn.className = "item-tag-edit";
-  tagBtn.textContent = "🏷";
+  tagBtn.replaceChildren(iconEl("i-tag"));
   tagBtn.title = "编辑标签";
   tagBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -341,7 +342,7 @@ function renderBookshelfItemRow(item: BookshelfItem): HTMLElement {
   row.appendChild(tagBtn);
   const del = document.createElement("button");
   del.className = "item-delete";
-  del.textContent = "✕";
+  del.replaceChildren(iconEl("i-x"));
   del.title = "删除";
   del.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -361,7 +362,7 @@ function buildTagEditor(item: BookshelfItem): HTMLElement {
   input.placeholder = "输入标签，回车添加（可逗号/空格分隔多个）";
   const close = document.createElement("button");
   close.className = "bs-tag-close";
-  close.textContent = "✕";
+  close.replaceChildren(iconEl("i-x"));
   close.title = "收起";
   const chips = document.createElement("div");
   chips.className = "bs-tag-editor-chips";
@@ -393,7 +394,7 @@ function buildTagEditor(item: BookshelfItem): HTMLElement {
     const on = item.tags.includes(t);
     const c = document.createElement("button");
     c.className = "bs-tag-suggest" + (on ? " on" : "");
-    c.textContent = (on ? "✓ " : "＋ ") + t;
+    c.replaceChildren(iconEl(on ? "i-check" : "i-plus"), document.createTextNode(" " + t));
     c.addEventListener("click", () => {
       setTags(on ? item.tags.filter((x) => x !== t) : [...item.tags, t]);
     });

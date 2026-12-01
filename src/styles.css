@@ -253,6 +253,16 @@ body {
   color: var(--ui-text-faint);
   flex-shrink: 0;
 }
+.dropdown-arrow .icon {
+  width: 12px;
+  height: 12px;
+}
+/* 菜单条目勾选列与子菜单箭头（#24：✓/▸ 文本符换 SVG；桌面下拉与移动抽屉同一 markup） */
+.dropdown-item > span:first-child .icon {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+}
 
 .dropdown-item:hover .dropdown-arrow {
   color: var(--ui-text);
@@ -423,6 +433,48 @@ body {
   height: 18px;
 }
 
+/* ===== 数据区 SVG 图标尺寸（#24：原 emoji 靠 font-size 定大小，SVG 显式给尺寸） ===== */
+.ft-arrow .icon {
+  width: 12px;
+  height: 12px;
+}
+.ft-ico .icon {
+  width: 14px;
+  height: 14px;
+}
+.smb-cached-badge .icon {
+  width: 12px;
+  height: 12px;
+}
+.list-item .item-delete .icon,
+.item-tag-edit .icon,
+.bs-tag-close .icon,
+.av-del .icon {
+  width: 12px;
+  height: 12px;
+}
+.kw-chip button .icon {
+  width: 10px;
+  height: 10px;
+}
+.av-state .icon {
+  width: 13px;
+  height: 13px;
+}
+.md-mini-icon .icon,
+.md-mini-play .icon {
+  width: 14px;
+  height: 14px;
+}
+.av-bar button .icon,
+.vv-bar button .icon,
+.imgv-bar button .icon,
+.av-mini button .icon,
+.md-session .md-play .icon {
+  width: 13px;
+  height: 13px;
+}
+
 /* ========== 阅读区 ========== */
 #reader-container {
   flex: 1;
@@ -466,10 +518,9 @@ body {
   }
 
   /* 触屏控件字体继承 UI 栈（票 20 复检，模拟器 Safari 探针实证）：表单控件的 UA
-     系统字体栈在本 runtime 字体回退链损坏（与 emoji 全豆腐同根）——按钮/输入框里的
+     系统字体栈在本 runtime 字体回退链损坏——按钮/输入框里的
      CJK（如 本地/远程）落到巨宽 advance 的豆腐块，视觉即「本地标签变宽挤压远程」。
-     继承 html/body 的跨平台栈后 CJK 走 PingFang 正常。不锁 body.emoji-fb——
-     emoji 特性检测有谎报前科，标签渲染不该押注在它身上；桌面不加此规则零变化 */
+     继承 html/body 的跨平台栈后 CJK 走 PingFang 正常；桌面不加此规则零变化 */
   button, input, select, textarea {
     font-family: inherit;
   }
@@ -541,6 +592,12 @@ body {
 .welcome-screen h1 {
   font-size: 36px;
   margin-bottom: 16px;
+}
+.welcome-screen h1 .welcome-ico {
+  width: 30px;
+  height: 30px;
+  vertical-align: -0.15em;
+  margin-right: 10px;
 }
 
 .welcome-screen p {
@@ -2779,9 +2836,17 @@ body.fs-immersive.show-bottom #media-dock {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tab.error .tab-title::after {
-  content: " ⚠";
+.tab-warn {
+  display: inline-flex;
   color: var(--warning);
+}
+.tab-warn .icon {
+  width: 12px;
+  height: 12px;
+}
+.tab-icon .icon {
+  width: 13px;
+  height: 13px;
 }
 .tab-close {
   min-width: 18px;
@@ -2794,6 +2859,10 @@ body.fs-immersive.show-bottom #media-dock {
   border-radius: var(--radius-s);
   padding: 0;
   flex-shrink: 0;
+}
+.tab-close .icon {
+  width: 11px;
+  height: 11px;
 }
 .tab-close:hover {
   background: var(--ui-hover);
@@ -3497,51 +3566,4 @@ button,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* ===== emoji 兜底字体（2026-11-28 诊断定案）=====
-   iOS 26.3.1 模拟器 runtime 字体路径 bug：FontParser 硬编码找 Core/AppleColorEmoji.ttc
-   （实际在 CoreAddition/AppleColorEmoji-160px.ttc），该 runtime 一切 WebView 的系统 emoji
-   回退链断裂 → emoji 图标全豆腐；真机/桌面不受影响，runtime 卷只读无法原地补。
-   兜底 = 打包 SVG 表彩色子集（Noto Color Emoji @fontsource 构建，该 WebKit 实测只认
-   SVG 表 webfont，CBDT/COLRv1 均不渲染；TTF 明文而非 woff2——Chromium OTS
-   对子集 woff2 的 glyf 变换流解码异常，WebKit 两者皆可，取交集）+ 单色符号子集（Noto Sans Symbols 2）。
-   body.emoji-fb 由 emoji_fallback.ts 特性检测添加：已知平台 emoji 字体可用即跳过，
-   桌面/真机永远不触发，@font-face 无人引用也不下载 → 零影响。 */
-@font-face {
-  font-family: "R4E Symbols FB";
-  src: url("/emoji-fb/emoji-fb-sym.ttf");
-}
-@font-face {
-  font-family: "R4E Emoji FB A";
-  src: url("/emoji-fb/emoji-fb-a.ttf");
-  unicode-range: U+2190-2194,U+21BB,U+21E7,U+2212,U+2248,U+2260,U+2264-2265,U+22EF,U+23ED-23EE,U+23F8,U+25AB,U+25B6,U+25B8,U+25BE,U+25C0,U+2630,U+26A0,U+26F6,U+270E,U+2713-2715,U+27A1,U+2935,U+FE0F,U+1F310,U+1F3AC,U+1F3B5,U+1F3F7,U+1F4C1-1F4C2,U+1F4C4,U+1F4CB-1F4CD,U+1F4D1,U+1F4D6,U+1F4DA,U+1F4DD,U+1F4E5-1F4E6,U+1F501-1F502,U+1F504,U+1F507,U+1F50A,U+1F50D,U+1F511,U+1F513,U+1F516,U+1F5A5,U+1F5BC,U+1F5D1,U+1F9E9;
-}
-@font-face {
-  font-family: "R4E Emoji FB B";
-  src: url("/emoji-fb/emoji-fb-b.ttf");
-  unicode-range: U+2190-2194,U+21BB,U+21E7,U+2212,U+2248,U+2260,U+2264-2265,U+22EF,U+23ED-23EE,U+23F8,U+25AB,U+25B6,U+25B8,U+25BE,U+25C0,U+2630,U+26A0,U+26F6,U+270E,U+2713-2715,U+27A1,U+2935,U+FE0F,U+1F310,U+1F3AC,U+1F3B5,U+1F3F7,U+1F4C1-1F4C2,U+1F4C4,U+1F4CB-1F4CD,U+1F4D1,U+1F4D6,U+1F4DA,U+1F4DD,U+1F4E5-1F4E6,U+1F501-1F502,U+1F504,U+1F507,U+1F50A,U+1F50D,U+1F511,U+1F513,U+1F516,U+1F5A5,U+1F5BC,U+1F5D1,U+1F9E9;
-}
-@font-face {
-  font-family: "R4E Emoji FB C";
-  src: url("/emoji-fb/emoji-fb-c.ttf");
-  unicode-range: U+2190-2194,U+21BB,U+21E7,U+2212,U+2248,U+2260,U+2264-2265,U+22EF,U+23ED-23EE,U+23F8,U+25AB,U+25B6,U+25B8,U+25BE,U+25C0,U+2630,U+26A0,U+26F6,U+270E,U+2713-2715,U+27A1,U+2935,U+FE0F,U+1F310,U+1F3AC,U+1F3B5,U+1F3F7,U+1F4C1-1F4C2,U+1F4C4,U+1F4CB-1F4CD,U+1F4D1,U+1F4D6,U+1F4DA,U+1F4DD,U+1F4E5-1F4E6,U+1F501-1F502,U+1F504,U+1F507,U+1F50A,U+1F50D,U+1F511,U+1F513,U+1F516,U+1F5A5,U+1F5BC,U+1F5D1,U+1F9E9;
-}
-@font-face {
-  font-family: "R4E Symbols FB2";
-  src: url("/emoji-fb/emoji-fb-sym2.ttf");
-}
-/* Noto Sans Symbols 2 的 range 声明比实际字形广（26F6 声明有、glyph 无），
-   用 Noto Sans Symbols v1 补 ⛶ 与 ←↑↓→ 箭头 */
-body.emoji-fb {
-  font-family: "Microsoft YaHei", "PingFang SC",
-    "R4E Symbols FB", "R4E Emoji FB A", "R4E Emoji FB B", "R4E Emoji FB C", "R4E Symbols FB2", -apple-system, sans-serif;
-}
-/* UA 样式表给表单控件设系统字体（不继承 body 栈），emoji 匹配会绕过兜底 faces
-   直接走坏死的系统 emoji —— 注入环境下让控件继承父栈 */
-body.emoji-fb button,
-body.emoji-fb input,
-body.emoji-fb select,
-body.emoji-fb textarea {
-  font-family: inherit;
 }

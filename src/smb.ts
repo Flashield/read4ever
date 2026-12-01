@@ -5,6 +5,7 @@
 import { api } from "./api";
 import * as app from "./app";
 import { showDropdown, type MenuItemDef } from "./dropdown";
+import { iconEl, iconHtml } from "./icons";
 import { canOpenFile } from "./plugins/registry";
 import type { SmbFileEntry, SmbServer } from "./types";
 
@@ -220,17 +221,17 @@ function serverRow(s: SmbServer, isExpanded: boolean): HTMLElement {
   row.style.paddingLeft = "4px";
   const arrow = document.createElement("span");
   arrow.className = "ft-arrow";
-  arrow.textContent = isExpanded ? "▾" : "▸";
+  arrow.innerHTML = iconHtml(isExpanded ? "i-chevron-down" : "i-chevron-right");
   const ico = document.createElement("span");
   ico.className = "ft-ico";
-  ico.textContent = "🖥";
+  ico.innerHTML = iconHtml("i-server");
   const nm = document.createElement("span");
   nm.className = "ft-name";
   nm.textContent = s.name;
   nm.title = `${s.name}（${s.host}/${s.share}）`;
   const more = document.createElement("button");
   more.className = "ft-more";
-  more.textContent = "⋯";
+  more.innerHTML = iconHtml("i-ellipsis");
   more.title = "服务器操作";
   row.append(arrow, ico, nm, more);
   return row;
@@ -244,17 +245,17 @@ function dirRow(path: string, name: string, depth: number, isExpanded: boolean):
   row.style.paddingLeft = depth * 14 + 4 + "px";
   const arrow = document.createElement("span");
   arrow.className = "ft-arrow";
-  arrow.textContent = isExpanded ? "▾" : "▸";
+  arrow.innerHTML = iconHtml(isExpanded ? "i-chevron-down" : "i-chevron-right");
   const ico = document.createElement("span");
   ico.className = "ft-ico";
-  ico.textContent = "📁";
+  ico.innerHTML = iconHtml("i-folder");
   const nm = document.createElement("span");
   nm.className = "ft-name";
   nm.textContent = name;
   nm.title = name;
   const more = document.createElement("button");
   more.className = "ft-more";
-  more.textContent = "⋯";
+  more.innerHTML = iconHtml("i-ellipsis");
   more.title = "操作菜单";
   row.append(arrow, ico, nm, more);
   return row;
@@ -271,7 +272,7 @@ function treeFileRow(e: SmbFileEntry, depth: number): HTMLElement {
   arrow.className = "ft-arrow";
   const ico = document.createElement("span");
   ico.className = "ft-ico";
-  ico.textContent = readable ? "📄" : "▫";
+  ico.innerHTML = readable ? iconHtml("i-file") : iconHtml("i-file-x");
   const nm = document.createElement("span");
   nm.className = "ft-name";
   nm.textContent = e.name;
@@ -280,13 +281,13 @@ function treeFileRow(e: SmbFileEntry, depth: number): HTMLElement {
   if (e.cached) {
     const badge = document.createElement("span");
     badge.className = "smb-cached-badge";
-    badge.textContent = "✔";
+    badge.innerHTML = iconHtml("i-check");
     badge.title = "已缓存到本地";
     row.appendChild(badge);
   }
   const more = document.createElement("button");
   more.className = "ft-more";
-  more.textContent = "⋯";
+  more.innerHTML = iconHtml("i-ellipsis");
   more.title = "操作菜单";
   row.appendChild(more);
   return row;
@@ -345,13 +346,13 @@ function listRow(f: SmbFileEntry, display?: string): HTMLElement {
   if (f.cached) {
     const badge = document.createElement("span");
     badge.className = "smb-cached-badge";
-    badge.textContent = "✔";
+    badge.innerHTML = iconHtml("i-check");
     badge.title = "已缓存到本地";
     row.appendChild(badge);
   }
   const more = document.createElement("button");
   more.className = "ft-more";
-  more.textContent = "⋯";
+  more.innerHTML = iconHtml("i-ellipsis");
   more.title = "操作菜单";
   row.appendChild(more);
   return row;
@@ -712,7 +713,7 @@ function pickSmbDir(
   m.className = "modal";
   m.innerHTML = `
     <div class="modal-content">
-      <div class="modal-header"><span>移动到…</span><button type="button">✕</button></div>
+      <div class="modal-header"><span>移动到…</span><button type="button">${iconHtml("i-x")}</button></div>
       <div class="dirpick-body" style="max-height:50vh;overflow:auto;padding:4px 0"></div>
       <div class="modal-footer">
         <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
@@ -743,7 +744,7 @@ function pickSmbDir(
     const up = parentDir(cur);
     if (up && up !== cur) {
       const r = document.createElement("div");
-      r.textContent = "📁 ..（上级目录）";
+      r.innerHTML = iconHtml("i-folder") + "..（上级目录）";
       r.style.cssText = "padding:6px 10px;cursor:pointer";
       r.addEventListener("click", () => {
         cur = up;
@@ -756,7 +757,7 @@ function pickSmbDir(
     for (const e of entries) {
       if (!e.isDir) continue;
       const r = document.createElement("div");
-      r.textContent = "📁 " + e.name;
+      r.replaceChildren(iconEl("i-folder"), document.createTextNode(e.name));
       r.style.cssText = "padding:6px 10px;cursor:pointer";
       r.addEventListener("click", () => {
         cur = e.path;
@@ -805,7 +806,7 @@ function editServer(existing?: SmbServer): void {
   m.className = "modal";
   m.innerHTML = `
     <div class="modal-content">
-      <div class="modal-header"><span></span><button type="button">✕</button></div>
+      <div class="modal-header"><span></span><button type="button">${iconHtml("i-x")}</button></div>
       <form class="smb-form" id="smb-form">
         <label>名称<input name="name" maxlength="40" placeholder="如：家里 NAS" /></label>
         <label>主机（IP 或主机名，可带 :端口）<input name="host" placeholder="192.168.1.100" /></label>

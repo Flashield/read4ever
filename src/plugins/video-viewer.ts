@@ -19,6 +19,7 @@ import { showDropdown } from "../dropdown";
 import { isTouch } from "../platform";
 import * as windowFit from "../windowfit";
 import { activeViewId, instanceOf, pluginSetting, setPluginSetting } from "./registry";
+import { iconHtml } from "../icons";
 import type { MenuItemDef } from "../dropdown";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "./types";
 
@@ -378,7 +379,7 @@ class VideoView implements PluginViewInstance {
   private toggleMute(btn: HTMLElement): void {
     if (!this.video) return;
     this.video.muted = !this.video.muted;
-    btn.textContent = this.video.muted || this.video.volume === 0 ? "🔇" : "🔊";
+    btn.innerHTML = this.video.muted || this.video.volume === 0 ? iconHtml("i-volume-x") : iconHtml("i-volume-2");
   }
 
   private bumpVolume(d: number): void {
@@ -387,7 +388,7 @@ class VideoView implements PluginViewInstance {
     const vol = this.q<HTMLInputElement>(".vv-volume");
     if (vol) vol.value = String(this.video.volume);
     const muteBtn = this.q<HTMLElement>('button[data-act="mute"]');
-    if (muteBtn) muteBtn.textContent = this.video.muted || this.video.volume === 0 ? "🔇" : "🔊";
+    if (muteBtn) muteBtn.innerHTML = this.video.muted || this.video.volume === 0 ? iconHtml("i-volume-x") : iconHtml("i-volume-2");
   }
 
   /** 全屏走公共沉浸模块：播放区随宿主铺满，插件栏吸附屏幕边缘碰边呼出；
@@ -484,19 +485,19 @@ class VideoView implements PluginViewInstance {
         <span class="vv-name"></span>
         <span class="vv-page"></span>
         <span class="vv-spacer"></span>
-        <button data-act="prev" title="上一个视频">◀</button>
-        <button data-act="next" title="下一个视频">▶</button>
+        <button data-act="prev" title="上一个视频">${iconHtml("i-chevron-left")}</button>
+        <button data-act="next" title="下一个视频">${iconHtml("i-chevron-right")}</button>
         <span class="vv-sep"></span>
-        <button data-act="play" title="播放/暂停（Space）">▶</button>
+        <button data-act="play" title="播放/暂停（Space）">${iconHtml("i-play")}</button>
         <select class="vv-rate" title="播放倍速">
           ${RATES.map((r) => `<option value="${r}">${r}×</option>`).join("")}
         </select>
-        <button data-act="mute" title="静音">🔊</button>
+        <button data-act="mute" title="静音">${iconHtml("i-volume-2")}</button>
         <input class="vv-volume" type="range" min="0" max="1" step="0.05" value="1" title="音量（↑/↓）" />
         <span class="vv-sep"></span>
         <button data-act="winsize" class="vv-winsize" title="播放窗口">适应窗口</button>
-        <button data-act="fs" title="全屏（F）">⛶</button>
-        <button data-act="close" title="关闭视频，回到文本">✕</button>
+        <button data-act="fs" title="全屏（F）">${iconHtml("i-maximize")}</button>
+        <button data-act="close" title="关闭视频，回到文本">${iconHtml("i-x")}</button>
       </div>
       <div class="vv-stage">
         <video class="vv-video" playsinline preload="metadata"></video>
@@ -534,7 +535,7 @@ class VideoView implements PluginViewInstance {
       if (!this.video) return;
       this.video.volume = Number((e.target as HTMLInputElement).value);
       const muteBtn = this.q<HTMLElement>('button[data-act="mute"]');
-      if (muteBtn) muteBtn.textContent = this.video.muted || this.video.volume === 0 ? "🔇" : "🔊";
+      if (muteBtn) muteBtn.innerHTML = this.video.muted || this.video.volume === 0 ? iconHtml("i-volume-x") : iconHtml("i-volume-2");
     });
 
     video.addEventListener("timeupdate", () => {
@@ -565,8 +566,8 @@ class VideoView implements PluginViewInstance {
 
     const syncPlayBtn = () => {
       const btn = this.q<HTMLElement>('button[data-act="play"]');
-      if (btn && this.video) btn.textContent = this.video.paused ? "▶" : "⏸";
-      if (this.mdPlay && this.video) this.mdPlay.textContent = this.video.paused ? "▶" : "⏸";
+      if (btn && this.video) btn.innerHTML = this.video.paused ? iconHtml("i-play") : iconHtml("i-pause");
+      if (this.mdPlay && this.video) this.mdPlay.innerHTML = this.video.paused ? iconHtml("i-play") : iconHtml("i-pause");
       mediaDock.refresh(); // 同步刷新迷你条播放态
       this.ctx?.setKeepAwake(!!this.video && !this.video.paused && !this.video.ended); // 播放中保持常亮（幂等）
       this.syncStatus();
@@ -643,7 +644,7 @@ class VideoView implements PluginViewInstance {
     const el = document.createElement("div");
     el.className = "md-session";
     el.innerHTML = `
-      <button class="md-play" title="播放/暂停（Space）">▶</button>
+      <button class="md-play" title="播放/暂停（Space）">${iconHtml("i-play")}</button>
       <span class="md-cur">0:00</span>
       <input class="md-progress" type="range" min="0" max="1000" step="1" value="0" title="播放进度（←/→ 快退/快进 5 秒）" />
       <span class="md-dur">0:00</span>`;

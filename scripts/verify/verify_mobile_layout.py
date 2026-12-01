@@ -121,7 +121,8 @@ with sync_playwright() as p:
     )
     check("L12 六核心按钮移入顶条（DOM 移动复用）", all(in_bar), str(in_bar))
     sp = page.inner_text("#speed-label")
-    check("L17 速度标签顶条内紧凑文案", sp.startswith("⚡"), sp)
+    sp_ico = page.eval_on_selector("#speed-label", "e => e.querySelector('use')?.getAttribute('href') ?? ''")
+    check("L17 速度标签顶条内紧凑文案（zap 图标+数值）", sp_ico == "#i-zap" and sp.strip().isdigit(), f"{sp_ico} {sp!r}")
 
     # 状态栏浮层毛玻璃（横屏体验优化）：fixed 贴底 + blur + 删「文件:」+ 阅读区到屏幕底
     sb_pos = page.evaluate("() => getComputedStyle(document.getElementById('status-bar')).position")

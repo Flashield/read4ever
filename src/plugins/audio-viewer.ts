@@ -13,6 +13,7 @@ import { isTouch } from "../platform";
 import * as tabs from "../tabs";
 import { insertionIndex, targetIndex } from "../drag_reorder";
 import { extOf, pluginIdOfView, pluginSetting, setPluginSetting } from "./registry";
+import { iconHtml } from "../icons";
 import type { FileEntry } from "../types";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "./types";
 
@@ -60,7 +61,7 @@ const splitZip = (path: string): { zipPath: string; entry: string } => {
 
 type LoopMode = "loop-list" | "loop-one" | "stop";
 const LOOP_LABEL: Record<LoopMode, string> = { "loop-list": "列表循环", "loop-one": "单曲循环", stop: "播完停止" };
-const LOOP_ICON: Record<LoopMode, string> = { "loop-list": "🔁", "loop-one": "🔂", stop: "➡" };
+const LOOP_ICON: Record<LoopMode, string> = { "loop-list": "i-repeat", "loop-one": "i-repeat-1", stop: "i-arrow-right" };
 
 /* ========== 续播位置（模块级共享：path → 秒；上限 300 条，Map 插入序淘汰最旧） ========== */
 
@@ -488,17 +489,17 @@ class AudioView implements PluginViewInstance {
       const st = document.createElement("span");
       st.className = "av-state";
       if (this.failed.has(p)) {
-        st.textContent = "⚠";
+        st.innerHTML = iconHtml("i-triangle-alert");
         st.title = "上次播放失败";
         row.classList.add("bad");
       } else if (p === this.currentPath && this.isPlaying()) {
-        st.textContent = "▶";
+        st.innerHTML = iconHtml("i-play");
       }
       row.append(idx, ti, st);
       if (!this.queueIsDir) {
         const del = document.createElement("button");
         del.className = "av-del";
-        del.textContent = "✕";
+        del.innerHTML = iconHtml("i-x");
         del.title = "从此列表移除";
         del.addEventListener("click", (e) => {
           e.stopPropagation(); // 不触发行点击播放
@@ -547,12 +548,12 @@ class AudioView implements PluginViewInstance {
     sel.innerHTML = "";
     const optDir = document.createElement("option");
     optDir.value = DIR_VAL;
-    optDir.textContent = `📁 目录队列（当前文件夹，${this.dirQueue.length} 首）`;
+    optDir.textContent = `目录队列（当前文件夹，${this.dirQueue.length} 首）`; // <option> 宿主不了 SVG，纯文字
     sel.appendChild(optDir);
     for (const l of playlists.lists) {
       const o = document.createElement("option");
       o.value = l.id;
-      o.textContent = `🎵 ${l.name}（${l.items.length}）`;
+      o.textContent = `${l.name}（${l.items.length}）`;
       sel.appendChild(o);
     }
     sel.value = this.queueIsDir ? DIR_VAL : this.listId;
@@ -855,19 +856,19 @@ class AudioView implements PluginViewInstance {
         <span class="av-name"></span>
         <span class="av-page"></span>
         <span class="av-spacer"></span>
-        <button data-act="min" title="最小化到坞：切到最近的非音频标签页继续阅读">⤵</button>
+        <button data-act="min" title="最小化到坞：切到最近的非音频标签页继续阅读">${iconHtml("i-arrow-down-to-line")}</button>
         <span class="av-sep"></span>
-        <button data-act="prev" title="上一首">⏮</button>
-        <button data-act="play" title="播放/暂停（Space）">▶</button>
-        <button data-act="next" title="下一首">⏭</button>
+        <button data-act="prev" title="上一首">${iconHtml("i-skip-back")}</button>
+        <button data-act="play" title="播放/暂停（Space）">${iconHtml("i-play")}</button>
+        <button data-act="next" title="下一首">${iconHtml("i-skip-forward")}</button>
         <select class="av-rate" title="播放倍速">
           ${RATES.map((r) => `<option value="${r}">${r}×</option>`).join("")}
         </select>
-        <button data-act="mute" title="静音">🔊</button>
+        <button data-act="mute" title="静音">${iconHtml("i-volume-2")}</button>
         <input class="av-volume" type="range" min="0" max="1" step="0.05" title="音量（↑/↓）" />
         <span class="av-sep"></span>
-        <button data-act="loop" title="循环模式">🔁</button>
-        <button data-act="close" title="关闭播放器（停止播放）">✕</button>
+        <button data-act="loop" title="循环模式">${iconHtml("i-repeat")}</button>
+        <button data-act="close" title="关闭播放器（停止播放）">${iconHtml("i-x")}</button>
       </div>
       <div class="av-listbar">
         <select class="av-listsel" title="选择队列（切换不打断当前播放；双击已存列表可重命名）"></select>
@@ -932,7 +933,7 @@ class AudioView implements PluginViewInstance {
       setPluginSetting(PID, "volume", volume);
       if (this.audio) this.audio.volume = volume;
       const muteBtn = this.q<HTMLElement>('button[data-act="mute"]');
-      if (muteBtn) muteBtn.textContent = this.audio?.muted || volume === 0 ? "🔇" : "🔊";
+      if (muteBtn) muteBtn.innerHTML = this.audio?.muted || volume === 0 ? iconHtml("i-volume-x") : iconHtml("i-volume-2");
     });
 
     audio.addEventListener("timeupdate", () => {
@@ -962,8 +963,8 @@ class AudioView implements PluginViewInstance {
 
     const syncPlayBtn = () => {
       const btn = this.q<HTMLElement>('button[data-act="play"]');
-      if (btn && this.audio) btn.textContent = this.audio.paused ? "▶" : "⏸";
-      if (this.mdPlay && this.audio) this.mdPlay.textContent = this.audio.paused ? "▶" : "⏸";
+      if (btn && this.audio) btn.innerHTML = this.audio.paused ? iconHtml("i-play") : iconHtml("i-pause");
+      if (this.mdPlay && this.audio) this.mdPlay.innerHTML = this.audio.paused ? iconHtml("i-play") : iconHtml("i-pause");
       mediaDock.refresh(); // 同步刷新迷你条播放态
       this.ctx?.setKeepAwake(this.isPlaying()); // 播放中保持常亮（幂等）
       this.renderList(); // ▶ 状态列跟随
@@ -1020,7 +1021,7 @@ class AudioView implements PluginViewInstance {
   private toggleMute(btn: HTMLElement): void {
     if (!this.audio) return;
     this.audio.muted = !this.audio.muted;
-    btn.textContent = this.audio.muted || this.audio.volume === 0 ? "🔇" : "🔊";
+    btn.innerHTML = this.audio.muted || this.audio.volume === 0 ? iconHtml("i-volume-x") : iconHtml("i-volume-2");
   }
 
   /** 循环模式三态循环切换；单曲循环用 audio.loop 原生实现（ended 不触发） */
@@ -1028,7 +1029,7 @@ class AudioView implements PluginViewInstance {
     loopMode = loopMode === "loop-list" ? "loop-one" : loopMode === "loop-one" ? "stop" : "loop-list";
     setPluginSetting(PID, "loopMode", loopMode);
     if (this.audio) this.audio.loop = loopMode === "loop-one";
-    btn.textContent = LOOP_ICON[loopMode];
+    btn.innerHTML = iconHtml(LOOP_ICON[loopMode]);
     btn.title = `循环模式：${LOOP_LABEL[loopMode]}`;
     app.toast(`循环模式：${LOOP_LABEL[loopMode]}`);
     this.syncStatus();
@@ -1039,7 +1040,7 @@ class AudioView implements PluginViewInstance {
     const el = document.createElement("div");
     el.className = "md-session";
     el.innerHTML = `
-      <button class="md-play" title="播放/暂停（Space）">▶</button>
+      <button class="md-play" title="播放/暂停（Space）">${iconHtml("i-play")}</button>
       <span class="md-cur">0:00</span>
       <input class="md-progress" type="range" min="0" max="1000" step="1" value="0" title="播放进度（←/→ 快退/快进 5 秒）" />
       <span class="md-dur">0:00</span>`;
@@ -1062,14 +1063,14 @@ class AudioView implements PluginViewInstance {
     const mini = document.createElement("span");
     mini.className = "av-mini";
     const mprev = document.createElement("button");
-    mprev.textContent = "⏮";
+    mprev.innerHTML = iconHtml("i-skip-back");
     mprev.title = "上一首";
     mprev.addEventListener("click", (e) => {
       e.stopPropagation(); // 不触发迷你条「跳回标签页」
       void this.nav(-1);
     });
     const mnext = document.createElement("button");
-    mnext.textContent = "⏭";
+    mnext.innerHTML = iconHtml("i-skip-forward");
     mnext.title = "下一首";
     mnext.addEventListener("click", (e) => {
       e.stopPropagation();

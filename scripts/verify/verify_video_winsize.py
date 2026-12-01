@@ -64,7 +64,11 @@ with sync_playwright() as p:
         page.mouse.click(5, page.evaluate("() => window.innerHeight - 5"))
 
     def items():
-        return page.eval_on_selector_all("#dropdown-content .dropdown-item", "els => els.map(e => [e.textContent, e.classList.contains('disabled')])")
+        # #24 起勾选标记是 SVG（use href="#i-check"），不再有 "✓ " 文本前缀
+        return page.eval_on_selector_all(
+            "#dropdown-content .dropdown-item",
+            "els => els.map(e => [e.textContent.trim(), e.classList.contains('disabled'), !!e.querySelector(\"use[href='#i-check']\")])",
+        )
 
     def reveal_top():
         """全屏下各栏藏在窗顶：鼠标碰顶边才呼出"""
@@ -101,7 +105,7 @@ with sync_playwright() as p:
     got = items()
     check(
         "A2 顶栏下拉五项、勾选在适应窗口",
-        got == [["播放窗口", True], ["✓ 适应窗口", False], ["50%", False], ["100%（原始大小）", False], ["150%", False], ["200%", False]],
+        got == [["播放窗口", True, False], ["适应窗口", False, True], ["50%", False, False], ["100%（原始大小）", False, False], ["150%", False, False], ["200%", False, False]],
         got,
     )
 
@@ -109,7 +113,7 @@ with sync_playwright() as p:
     check("A3b 档位不变", label() == "适应窗口", label())
     page.click(BTN)
     page.wait_for_selector("#menu-dropdown:not(.hidden)")
-    check("A3c 勾选仍在适应窗口", [t for t, _ in items() if t.startswith("✓")] == ["✓ 适应窗口"], items())
+    check("A3c 勾选仍在适应窗口", [t for t, _, c in items() if c] == ["适应窗口"], items())
     page.wait_for_function(no_toast)  # 等上一条提示消失
     page.click(BTN)
     page.wait_for_selector("#menu-dropdown:not(.hidden)")
@@ -131,7 +135,7 @@ with sync_playwright() as p:
     check("A4c 按钮提示语带上当前档位", "100%（原始大小）" in page.eval_on_selector(BTN, "e => e.title"), page.eval_on_selector(BTN, "e => e.title"))
     page.click(BTN)
     page.wait_for_selector("#menu-dropdown:not(.hidden)")
-    check("A4d 勾选在 100%", [t for t, _ in items() if t.startswith("✓")] == ["✓ 100%（原始大小）"], items())
+    check("A4d 勾选在 100%", [t for t, _, c in items() if c] == ["100%（原始大小）"], items())
     check(
         "A4e 画面随舞台放大（上限=档位）",
         page.eval_on_selector(".vv-video", "v => [v.classList.contains('vv-video-scaled'), v.style.maxWidth]") == [True, "1280px"],
@@ -153,7 +157,7 @@ with sync_playwright() as p:
         deep_texts == ["适应窗口", "50%", "100%（原始大小）", "150%", "200%"],
         deep_texts,
     )
-    check("A5c 菜单勾选与顶栏同步", [t for t in deep.all_inner_texts() if t.startswith("✓")] == ["✓ 100%（原始大小）"], deep.all_inner_texts())
+    check("A5c 菜单勾选与顶栏同步", deep.evaluate_all("els => els.filter(e => e.querySelector(\"use[href='#i-check']\")).map(e => e.textContent.trim())") == ["100%（原始大小）"], deep.all_inner_texts())
     for el in deep.all():
         if el.inner_text().replace("✓ ", "") == "适应窗口":
             el.click()
@@ -200,7 +204,7 @@ with sync_playwright() as p:
         got = items()
         check(
             "A8a 全屏：选项全部禁用并说明（当前档位照常勾选）",
-            got == [["播放窗口", True], ["适应窗口", True], ["50%", True], ["100%（原始大小）", True], ["✓ 150%", True], ["200%", True], ["全屏下不可用", True]],
+            got == [["播放窗口", True, False], ["适应窗口", True, False], ["50%", True, False], ["100%（原始大小）", True, False], ["150%", True, True], ["200%", True, False], ["全屏下不可用", True, False]],
             got,
         )
         dismiss()
@@ -215,7 +219,7 @@ with sync_playwright() as p:
         check("A8c 退出全屏后视频视图仍在、档位保留", page.eval_on_selector_all(BTN_ALL, "els => els.length") == 1 and label() == "150%", label())
         page.click(BTN)
         page.wait_for_selector("#menu-dropdown:not(.hidden)")
-        check("A8d 退出全屏后选项恢复可用", all(not d for _, d in items()[1:]), items())
+        check("A8d 退出全屏后选项恢复可用", all(not d for _, d, _ in items()[1:]), items())
 
     # ---------- 关闭视频视图 ----------
     dismiss()

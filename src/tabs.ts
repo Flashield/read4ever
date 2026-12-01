@@ -6,6 +6,7 @@ import * as app from "./app";
 import * as reader from "./reader";
 import * as plugins from "./plugins/registry";
 import { showDropdown, type MenuItemDef } from "./dropdown";
+import { iconEl, iconHtml } from "./icons";
 
 export interface TextSnapshot {
   filePath: string; // zip 为复合路径
@@ -375,11 +376,11 @@ export function cycleActive(delta: number): void {
 function iconOf(t: Tab): string {
   if (t.viewId) {
     const pid = plugins.pluginIdOfView(t.viewId);
-    if (pid === "video-viewer") return "🎬";
-    if (pid === "image-viewer") return "🖼️";
-    return "🧩";
+    if (pid === "video-viewer") return "i-film";
+    if (pid === "image-viewer") return "i-image";
+    return "i-puzzle";
   }
-  return "📄";
+  return "i-file";
 }
 
 function newTabEl(): HTMLElement {
@@ -391,7 +392,7 @@ function newTabEl(): HTMLElement {
   ti.className = "tab-title";
   const x = document.createElement("button");
   x.className = "tab-close";
-  x.textContent = "✕";
+  x.replaceChildren(iconEl("i-x"));
   x.title = "关闭标签页 (Ctrl+W)";
   el.append(ic, ti, x);
   return el;
@@ -418,11 +419,26 @@ export function renderTabBar(): void {
     el.className = "tab" + (t.id === activeId ? " active" : "") + (t.error ? " error" : "");
     const ic = el.children[0] as HTMLElement;
     const icon = iconOf(t);
-    if (ic.textContent !== icon) ic.textContent = icon;
+    if (ic.dataset.icon !== icon) {
+      ic.dataset.icon = icon;
+      ic.innerHTML = iconHtml(icon);
+    }
     const ti = el.children[1] as HTMLElement;
     const name = t.title || "未命名";
     if (ti.textContent !== name) ti.textContent = name;
     if (ti.title !== t.title) ti.title = t.title;
+    // 打开失败标记：警示图标插在关闭按钮前（原 CSS ::after content " ⚠"，
+    // iOS 常把 ⚠ 渲成彩 emoji，#24 起 UI 图标一律走 SVG）
+    let warn = el.querySelector(":scope > .tab-warn") as HTMLElement | null;
+    if (t.error && !warn) {
+      warn = document.createElement("span");
+      warn.className = "tab-warn";
+      warn.innerHTML = iconHtml("i-triangle-alert");
+      warn.title = "打开失败";
+      el.insertBefore(warn, el.lastElementChild);
+    } else if (!t.error && warn) {
+      warn.remove();
+    }
     const ref: ChildNode | null = prev ? prev.nextSibling : bar.firstElementChild;
     if (ref !== el) bar.insertBefore(el, ref);
     prev = el;

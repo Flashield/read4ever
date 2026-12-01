@@ -5,6 +5,7 @@ import * as plugins from "./plugins/registry";
 import { applyTheme, findThemeByName, normalizeFontFamily, FONT_SONG } from "./themes";
 import { convertDisplay, type DisplayMode } from "./simp_trad";
 import { showDropdown, initDropdown, type MenuItemDef } from "./dropdown";
+import { iconHtml } from "./icons";
 import { setKeepAwakeEnabled } from "./keepawake";
 import * as fullscreen from "./fullscreen";
 import * as tabs from "./tabs";
@@ -1046,7 +1047,7 @@ export function addBookmark(desc?: string): void {
   });
   if (state.store.bookmarks.length > 200) state.store.bookmarks.length = 200;
   persist();
-  toast("已添加书签（工具栏 📑 或「阅读 → 书签列表」查看）");
+  toast("已添加书签（工具栏书签按钮或「阅读 → 书签列表」查看）");
   document.dispatchEvent(new CustomEvent("rb-store-changed"));
 }
 
@@ -1442,10 +1443,10 @@ export async function toggleBorderless(): Promise<void> {
 
 /* ========== 窗口置顶（三态：从不 / 播放时 / 总是） ========== */
 
-const ON_TOP_META: Record<fullscreen.OnTopMode, { label: string; glyph: string; tip: string }> = {
-  never: { label: "从不", glyph: "🔓", tip: "窗口置顶：从不 (Alt+T)：点击循环 从不→播放时→总是" },
-  play: { label: "播放时", glyph: "📌", tip: "窗口置顶：播放时 (Alt+T)：播放/滚屏期间自动置顶，停止还原" },
-  always: { label: "总是", glyph: "📍", tip: "窗口置顶：总是 (Alt+T)：窗口保持在最顶端" },
+const ON_TOP_META: Record<fullscreen.OnTopMode, { label: string; ico: string; tip: string }> = {
+  never: { label: "从不", ico: "i-pin-off", tip: "窗口置顶：从不 (Alt+T)：点击循环 从不→播放时→总是" },
+  play: { label: "播放时", ico: "i-pin", tip: "窗口置顶：播放时 (Alt+T)：播放/滚屏期间自动置顶，停止还原" },
+  always: { label: "总是", ico: "i-map-pin", tip: "窗口置顶：总是 (Alt+T)：窗口保持在最顶端" },
 };
 
 export function getOnTopMode(): fullscreen.OnTopMode {
@@ -1534,12 +1535,12 @@ export function updateUI(): void {
     if (fileInfo) fileInfo.textContent = topName ? `${topName}${modifiedMark}` : "未打开文件";
   }
   const speedLabel = document.getElementById("speed-label");
-  if (speedLabel)
+  if (speedLabel) {
     // 合并顶条内写紧凑文案（横屏体验优化：40px 行内放不下完整「速度:135px/s」），桌面原样
-    speedLabel.textContent =
-      speedLabel.parentElement?.id === "mobile-topbar"
-        ? `⚡${reader.getSpeed()}`
-        : `速度:${reader.getSpeed()}px/s`;
+    if (speedLabel.parentElement?.id === "mobile-topbar")
+      speedLabel.innerHTML = iconHtml("i-zap") + String(reader.getSpeed());
+    else speedLabel.textContent = `速度:${reader.getSpeed()}px/s`;
+  }
   // 移动端紧凑顶条标题与工具栏文件名同源（票 16 D8）
   const mobileTitle = document.getElementById("mobile-title");
   if (mobileTitle && fileInfo) mobileTitle.textContent = fileInfo.textContent;
@@ -1555,7 +1556,7 @@ export function updateUI(): void {
   setBtn("btn-on-top", topMode !== "never");
   const topBtn = document.getElementById("btn-on-top");
   if (topBtn) {
-    topBtn.textContent = ON_TOP_META[topMode].glyph;
+    topBtn.innerHTML = iconHtml(ON_TOP_META[topMode].ico);
     topBtn.title = ON_TOP_META[topMode].tip;
   }
   const simpBtn = document.getElementById("btn-simp-trad");
@@ -1609,7 +1610,7 @@ export function showMessage(title: string, text: string): void {
   m.className = "modal";
   m.innerHTML = `
     <div class="modal-content">
-      <div class="modal-header"><span></span><button>✕</button></div>
+      <div class="modal-header"><span></span><button>${iconHtml("i-x")}</button></div>
       <div class="modal-body" style="padding:16px;font-size:13px;line-height:1.7;white-space:pre-wrap;max-height:60vh;overflow:auto"></div>
       <div class="modal-footer"><button class="msg-ok">确定</button></div>
     </div>`;

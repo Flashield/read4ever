@@ -11,16 +11,14 @@ Linux 不认该关键字、真机有泛型兜底）且在该 runtime 上有毒�
   静态段
   1) themes.ts 五个 FONT_* 阅读栈字面量不含 -apple-system / system-ui
   2) FONT_OPTIONS 全部 value（会被选作阅读字体）不含毒令牌（含「系统默认」）
-  3) styles.css body.emoji-fb 的 UI 栈：-apple-system 之前必有命名字体
-    （Microsoft YaHei / PingFang SC——健康路径守卫，CJK 不许落到毒令牌上）
   接线段（健康 Chromium，真实 DOM 路径，不 import 模块）
-  4) 默认主题下 #reader-content computed font-family 不含毒令牌
-  5) 外观面板 #font-family 逐项选中（dispatch change）后 computed font-family 均不含毒令牌
+  3) 默认主题下 #reader-content computed font-family 不含毒令牌
+  4) 外观面板 #font-family 逐项选中（dispatch change）后 computed font-family 均不含毒令牌
 
 用法：先起**全新** dev 服务器（npm run dev），再
   uv run --with playwright -- python3 -I scripts/verify/verify_font_stacks.py
 全部 PASS 退出码 0。渲染级验证只能模拟器目视（macOS Chromium 替不了 WebKit，见
-verify_emoji_fallback.py 同款限制），本脚本只锁接线。"""
+文件头同族背景说明），本脚本只锁接线。"""
 import re
 import sys
 from pathlib import Path
@@ -54,25 +52,11 @@ def font_stacks_in_themes():
     return stacks
 
 
-def emoji_fb_ui_stack():
-    """styles.css 里 body.emoji-fb 块的 font-family 值（UI 栈健康路径守卫用）。"""
-    css = (REPO / "src" / "styles.css").read_text(encoding="utf-8")
-    m = re.search(r"body\.emoji-fb\s*\{[^}]*font-family:\s*([^;]+);", css)
-    assert m, "body.emoji-fb 的 font-family 未找到"
-    return m.group(1)
-
-
 def static_checks():
     stacks = font_stacks_in_themes()
     for name, stack in stacks.items():
         check(f"静态:{name} 无毒令牌",
               not any(p in stack for p in POISON), stack)
-    ui = emoji_fb_ui_stack()
-    ya = ui.find("Microsoft YaHei")
-    pf = ui.find("PingFang SC")
-    ap = ui.find("-apple-system")
-    check("静态:body.emoji-fb UI 栈 -apple-system 之前有命名字体",
-          ap == -1 or (ya != -1 and ya < ap) or (pf != -1 and pf < ap), ui)
 
 
 def wiring_checks():

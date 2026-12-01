@@ -1,5 +1,6 @@
 /* 通用下拉菜单：菜单栏、ZIP 条目选择、编码选择、插件子菜单共用。
-   支持层级子菜单：条目带 children 时悬停展开下一级（✓ 状态展开时即时求值）。 */
+   支持层级子菜单：条目带 children 时悬停展开下一级（勾选态展开时即时求值）。 */
+import { iconEl, iconHtml } from "./icons";
 
 export interface MenuItemDef {
   label?: string;
@@ -96,7 +97,8 @@ function showDropdownAt(depth: number, items: MenuItemDef[], x: number, y: numbe
     const row = document.createElement("div");
     row.className = "dropdown-item" + (item.disabled ? " disabled" : "");
     const label = document.createElement("span");
-    label.textContent = (item.checked?.() ? "✓ " : "") + (item.label ?? "");
+    if (item.checked?.()) label.appendChild(iconEl("i-check"));
+    label.appendChild(document.createTextNode(item.label ?? ""));
     row.appendChild(label);
     if (item.shortcut) {
       const sc = document.createElement("span");
@@ -109,7 +111,7 @@ function showDropdownAt(depth: number, items: MenuItemDef[], x: number, y: numbe
       row.classList.add("has-children");
       const arrow = document.createElement("span");
       arrow.className = "dropdown-arrow";
-      arrow.textContent = "▸";
+      arrow.innerHTML = iconHtml("i-chevron-right");
       row.appendChild(arrow);
       row.addEventListener("mousedown", (e) => e.stopPropagation());
       const openChild = () => {

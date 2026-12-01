@@ -5,6 +5,7 @@ import * as folder from "./folder";
 import * as registry from "./plugins/registry";
 import { isMobile } from "./platform";
 import { showDropdown, hideDropdown, isOpen, type MenuItemDef } from "./dropdown";
+import { iconEl } from "./icons";
 
 const MENUS: Record<string, () => MenuItemDef[]> = {
   file: () => [
@@ -126,7 +127,7 @@ function showShortcuts(): void {
       "Ctrl+F        查找（? 通配任意一个字母或汉字）",
       "Ctrl+K        关键词检索与统计（组管理/统计/索引跳转）",
       "F3 / Shift+F3 查找下一个 / 上一个",
-      "Ctrl+B        添加书签（书签列表：工具栏📑或阅读菜单）",
+      "Ctrl+B        添加书签（书签列表：工具栏书签按钮或阅读菜单）",
       "Ctrl+Shift+S  加入收藏书架",
       "Ctrl+S        另存为（可选编码）",
       "Ctrl+E        局部编辑选中的文字",
@@ -195,7 +196,8 @@ function appendDrawerRow(body: HTMLElement, item: MenuItemDef): void {
   const row = document.createElement("div");
   row.className = "dropdown-item" + (item.disabled ? " disabled" : "");
   const label = document.createElement("span");
-  label.textContent = (item.checked?.() ? "✓ " : "") + (item.label ?? "");
+  if (item.checked?.()) label.appendChild(iconEl("i-check"));
+  label.appendChild(document.createTextNode(item.label ?? ""));
   row.appendChild(label);
   if (!item.disabled) {
     row.addEventListener("click", () => {

@@ -4,6 +4,7 @@
    - 后台播放中的会话 → 迷你条（点击跳回该 tab，⏸/▶ 经 rb-dock-toggle 分发）
    未来音频插件复用同一 API：音频无舞台画面，天然常驻迷你条（边听边看）。
    时间/进度由实例直接写自己的 element，不经过本模块（避免高频重排）。 */
+import { iconHtml } from "./icons";
 
 export interface MediaSession {
   id: string; // = 插件视图实例 id
@@ -91,13 +92,13 @@ function render(): void {
     mini.title = `${s.title}（点击切换到该标签页）`;
     const ic = document.createElement("span");
     ic.className = "md-mini-icon";
-    ic.textContent = s.kind === "video" ? "🎬" : "🎵";
+    ic.innerHTML = s.kind === "video" ? iconHtml("i-film") : iconHtml("i-music");
     const ti = document.createElement("span");
     ti.className = "md-mini-title";
     ti.textContent = s.title;
     const pb = document.createElement("button");
     pb.className = "md-mini-play";
-    pb.textContent = "⏸"; // 迷你条仅在播放中出现
+    pb.innerHTML = iconHtml("i-pause"); // 迷你条仅在播放中出现
     pb.title = "暂停/继续";
     pb.addEventListener("click", (e) => {
       e.stopPropagation();

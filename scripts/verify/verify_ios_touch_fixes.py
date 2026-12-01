@@ -110,7 +110,7 @@ def drawer_click_row(page, text):
     return page.evaluate(
         """(t) => {
             const rows = [...document.querySelectorAll('#drawer-body .dropdown-item')];
-            const r = rows.find(x => x.textContent.trim() === t || x.textContent.trim() === '✓ ' + t);
+            const r = rows.find(x => x.textContent.trim() === t);
             if (!r) return false;
             r.click();
             return true;
@@ -220,9 +220,9 @@ with sync_playwright() as p:
     page.wait_for_selector(".vv-stage")
     page.wait_for_timeout(1500)  # 等元数据 + 自动播放
     playing = lambda: page.eval_on_selector(
-        'button[data-act="play"]', "e => e.textContent"
-    )
-    check("T12 打开视频自动播放（⏸）", playing() == "⏸", playing())
+        'button[data-act="play"]', "e => e.querySelector('use')?.getAttribute('href') ?? ''"
+    )  # #24 起播放按钮是 SVG 图标，以 use href 判播放态（#i-pause=播放中，#i-play=暂停）
+    check("T12 打开视频自动播放（i-pause）", playing() == "#i-pause", playing())
     rv = page.eval_on_selector(
         ".vv-stage",
         """e => { const b = e.getBoundingClientRect();
@@ -230,10 +230,10 @@ with sync_playwright() as p:
     )
     tap(page, ".vv-stage", rv["x"], rv["y"])
     page.wait_for_timeout(400)
-    check("T13 点按画面暂停（▶）", playing() == "▶", playing())
+    check("T13 点按画面暂停（i-play）", playing() == "#i-play", playing())
     tap(page, ".vv-stage", rv["x"], rv["y"])
     page.wait_for_timeout(400)
-    check("T14 再点按继续（⏸）", playing() == "⏸", playing())
+    check("T14 再点按继续（i-pause）", playing() == "#i-pause", playing())
 
     # ---------- ④ 触屏沉浸：插件条/媒体坞同样滑出 + 热区轻点呼出 ----------
     page.click('button[data-act="fs"]')

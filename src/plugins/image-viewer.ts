@@ -10,6 +10,7 @@ import { showDropdown } from "../dropdown";
 import { isTouch } from "../platform";
 import { activeViewId, instanceOf, pluginSetting, setPluginSetting } from "./registry";
 import type { MenuItemDef } from "../dropdown";
+import { iconHtml } from "../icons";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "./types";
 
 const PID = "image-viewer";
@@ -1259,12 +1260,12 @@ class ImageView implements PluginViewInstance {
         <span class="imgv-page"></span>
         <span class="imgv-spacer"></span>
         <span class="imgv-zoom"></span>
-        <button data-act="prev" title="上一张">◀</button>
-        <button data-act="next" title="下一张">▶</button>
-        <button data-act="zoomin" title="放大">＋</button>
-        <button data-act="zoomout" title="缩小">－</button>
+        <button data-act="prev" title="上一张">${iconHtml("i-chevron-left")}</button>
+        <button data-act="next" title="下一张">${iconHtml("i-chevron-right")}</button>
+        <button data-act="zoomin" title="放大">${iconHtml("i-plus")}</button>
+        <button data-act="zoomout" title="缩小">${iconHtml("i-minus")}</button>
         <button data-act="fitmenu" title="缩放模式">适应窗口</button>
-        <button data-act="rotate" title="旋转 90°">↻</button>
+        <button data-act="rotate" title="旋转 90°">${iconHtml("i-rotate-cw")}</button>
         <span class="imgv-sep"></span>
         <select class="imgv-playmode" title="播放模式：选中后显示对应设置项；开始/停止用全局播放按钮（Space）">
           <option value="scroll">滚屏</option>
@@ -1288,7 +1289,7 @@ class ImageView implements PluginViewInstance {
             <option value="30">30秒</option>
           </select>
         </span>
-        <button data-act="close" title="关闭图片，回到文本">✕</button>
+        <button data-act="close" title="关闭图片，回到文本">${iconHtml("i-x")}</button>
       </div>
       <div class="imgv-stage">
         <div class="imgv-strip dir-down"></div>

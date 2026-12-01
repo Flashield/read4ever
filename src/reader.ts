@@ -30,12 +30,12 @@ const el = () => document.getElementById("reader-content") as HTMLElement;
    指引走汉堡菜单与 Files.app 打开；桌面保持 Ctrl+O/拖拽文案） */
 const welcomeHtml = (lead: string): string => `
 <div class="welcome-screen">
-  <h1>📖 Read4Ever</h1>
+  <h1><svg class="icon welcome-ico"><use href="#i-book-open" /></svg>Read4Ever</h1>
   <p>${lead}</p>
   <p class="welcome-tip">支持 TXT 文件和 ZIP 压缩包内的 TXT 文件</p>
 </div>`;
 const WELCOME_DESKTOP_LEAD = "文本阅读器 — 按 Ctrl+O 打开文件，或拖拽文件到窗口";
-const WELCOME_MOBILE_LEAD = "文本阅读器 — 点 ☰ 菜单打开文件，或从「文件」App 用本应用打开";
+const WELCOME_MOBILE_LEAD = "文本阅读器 — 点菜单按钮打开文件，或从「文件」App 用本应用打开";
 
 export function init(h: ReaderHooks): void {
   hooks = h;
