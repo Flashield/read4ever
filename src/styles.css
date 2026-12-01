@@ -3368,7 +3368,10 @@ body.platform-touch .panel-left .panel-resize.at-right {
     margin-right: 0;
   }
 
-  .side-panel, .side-panel#keyword-panel {
+  /* 带上 .panel-left：桌面规则 .side-panel.panel-left 的 right:auto/border-right/box-shadow
+     特异性 (0,2,0) 会压过本块 (0,1,0)——左栏全屏时曾退化成内容收缩宽（实测 377/393），
+     右缘露出 16px 阅读区竖缝（iOS 实证，2026-12-02） */
+  .side-panel, .side-panel.panel-left, .side-panel#keyword-panel {
     top: 0;
     left: 0;
     right: 0;

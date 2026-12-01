@@ -62,6 +62,7 @@ objc2 = "0.6"
 objc2-ui-kit = { version = "0.3", features = [
     "UIApplication",
     "UIScene",
+    "UIScreen",
     "UIWindowScene",
     "UIWindow",
     "UIViewController",
