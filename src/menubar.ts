@@ -33,17 +33,28 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
   view: () => [
     { label: "外观方案…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "theme-panel" })) },
     { sep: true },
-    { label: "简体显示", checked: () => app.state.displayMode === "simplified", action: () => app.setDisplayMode("simplified") },
-    { label: "繁体显示", checked: () => app.state.displayMode === "traditional", action: () => app.setDisplayMode("traditional") },
-    { label: "原码显示", checked: () => app.state.displayMode === "auto", action: () => app.setDisplayMode("auto") },
+    {
+      label: "简繁显示",
+      children: () => [
+        { label: "简体显示", checked: () => app.state.displayMode === "simplified", action: () => app.setDisplayMode("simplified") },
+        { label: "繁体显示", checked: () => app.state.displayMode === "traditional", action: () => app.setDisplayMode("traditional") },
+        { label: "原码显示", checked: () => app.state.displayMode === "auto", action: () => app.setDisplayMode("auto") },
+      ],
+    },
     { sep: true },
     { label: "双页模式", shortcut: "Ctrl+D", checked: () => reader.isDual(), action: () => app.toggleDual() },
     { label: "全屏阅读", shortcut: "F11", checked: () => app.isFullscreen(), action: () => app.toggleFullscreen() },
     { label: "无边框模式", shortcut: "F9", checked: () => app.isBorderless(), action: () => void app.toggleBorderless(), desktopOnly: true },
     { sep: true },
-    { label: "从不置顶", checked: () => app.getOnTopMode() === "never", action: () => app.setOnTop("never"), desktopOnly: true },
-    { label: "播放时置顶", checked: () => app.getOnTopMode() === "play", action: () => app.setOnTop("play"), desktopOnly: true },
-    { label: "总是置顶", checked: () => app.getOnTopMode() === "always", action: () => app.setOnTop("always"), desktopOnly: true },
+    {
+      label: "窗口置顶",
+      desktopOnly: true,
+      children: () => [
+        { label: "从不置顶", checked: () => app.getOnTopMode() === "never", action: () => app.setOnTop("never") },
+        { label: "播放时置顶", checked: () => app.getOnTopMode() === "play", action: () => app.setOnTop("play") },
+        { label: "总是置顶", checked: () => app.getOnTopMode() === "always", action: () => app.setOnTop("always") },
+      ],
+    },
   ],
   read: () => [
     {
@@ -56,26 +67,36 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
     },
     { label: "页模式翻页", shortcut: "P", checked: () => reader.getMode() === "page", action: () => app.toggleScrollMode() },
     { sep: true },
-    { label: "加速", shortcut: "+", action: () => app.adjustSpeed(1) },
-    { label: "减速", shortcut: "-", action: () => app.adjustSpeed(-1) },
-    { label: "滚屏速度…", action: () => app.showSpeedPicker() },
-    { sep: true },
-    { label: "翻到下页", shortcut: "PgDn", action: () => reader.pageDown() },
-    { label: "翻到上页", shortcut: "PgUp", action: () => reader.pageUp() },
-    { label: "回到上次位置", shortcut: "Ctrl+Z", action: () => app.goBack() },
     {
-      label: "回到顶部",
-      shortcut: "Home",
-      action: () => {
-        app.jumpToRatio(0);
-      },
+      label: "滚屏速度",
+      children: () => [
+        { label: "加速", shortcut: "+", action: () => app.adjustSpeed(1) },
+        { label: "减速", shortcut: "-", action: () => app.adjustSpeed(-1) },
+        { label: "滚屏速度…", action: () => app.showSpeedPicker() },
+      ],
     },
+    { sep: true },
     {
-      label: "跳到文末",
-      shortcut: "End",
-      action: () => {
-        app.jumpToRatio(1);
-      },
+      label: "跳转",
+      children: () => [
+        { label: "翻到下页", shortcut: "PgDn", action: () => reader.pageDown() },
+        { label: "翻到上页", shortcut: "PgUp", action: () => reader.pageUp() },
+        { label: "回到上次位置", shortcut: "Ctrl+Z", action: () => app.goBack() },
+        {
+          label: "回到顶部",
+          shortcut: "Home",
+          action: () => {
+            app.jumpToRatio(0);
+          },
+        },
+        {
+          label: "跳到文末",
+          shortcut: "End",
+          action: () => {
+            app.jumpToRatio(1);
+          },
+        },
+      ],
     },
     { sep: true },
     { label: "添加书签", shortcut: "Ctrl+B", action: () => app.addBookmark(), disabled: !app.state.filePath },
@@ -84,17 +105,27 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
   tool: () => [
     { label: "查找…", shortcut: "Ctrl+F", action: () => document.dispatchEvent(new CustomEvent("rb-open-find")), disabled: !app.state.filePath },
     { label: "关键词检索与统计…", shortcut: "Ctrl+K", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "keyword-panel" })) },
-    { label: "重新排版", shortcut: "F5", action: () => app.doReorder(), disabled: !app.state.filePath },
-    { label: "局部编辑…", shortcut: "Ctrl+E", action: () => app.openEditor(), disabled: !app.state.filePath || app.state.isZip },
-    { label: "以指定编码重新打开…", action: () => app.pickEncoding(), disabled: !app.state.filePath },
+    {
+      label: "文本工具",
+      children: () => [
+        { label: "重新排版", shortcut: "F5", action: () => app.doReorder(), disabled: !app.state.filePath },
+        { label: "局部编辑…", shortcut: "Ctrl+E", action: () => app.openEditor(), disabled: !app.state.filePath || app.state.isZip },
+        { label: "以指定编码重新打开…", action: () => app.pickEncoding(), disabled: !app.state.filePath },
+      ],
+    },
     { sep: true },
     { label: "插件管理…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "plugin-panel" })) },
     { sep: true },
-    { label: "加入收藏书架", shortcut: "Ctrl+Shift+S", action: () => app.addToBookshelf(), disabled: !app.state.filePath && !registry.isActive() },
-    { label: "收藏书架…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "bookshelf-panel" })) },
-    { label: "历史记录…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "history-panel" })) },
-    { sep: true },
-    { label: "清除历史记录", action: () => app.clearHistory() },
+    {
+      label: "收藏与历史",
+      children: () => [
+        { label: "加入收藏书架", shortcut: "Ctrl+Shift+S", action: () => app.addToBookshelf(), disabled: !app.state.filePath && !registry.isActive() },
+        { label: "收藏书架…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "bookshelf-panel" })) },
+        { label: "历史记录…", action: () => document.dispatchEvent(new CustomEvent("rb-open-panel", { detail: "history-panel" })) },
+        { sep: true },
+        { label: "清除历史记录", action: () => app.clearHistory() },
+      ],
+    },
     { sep: true },
     { label: "设置…", shortcut: "Ctrl+,", action: () => void import("./settings").then((m) => m.openSettings()) },
   ],
@@ -184,7 +215,7 @@ function menuLabel(key: string): string {
 
 let drawerTab: string | null = null;
 
-function appendDrawerRow(body: HTMLElement, item: MenuItemDef): void {
+function appendDrawerRow(body: HTMLElement, item: MenuItemDef, depth: number): void {
   if (item.customEl) {
     const row = document.createElement("div");
     row.className = "dropdown-item dropdown-custom";
@@ -195,6 +226,7 @@ function appendDrawerRow(body: HTMLElement, item: MenuItemDef): void {
   }
   const row = document.createElement("div");
   row.className = "dropdown-item" + (item.disabled ? " disabled" : "");
+  if (depth > 0) row.style.paddingLeft = `${18 + 16 * depth}px`;
   const label = document.createElement("span");
   if (item.checked?.()) label.appendChild(iconEl("i-check"));
   label.appendChild(document.createTextNode(item.label ?? ""));
@@ -208,9 +240,11 @@ function appendDrawerRow(body: HTMLElement, item: MenuItemDef): void {
   body.appendChild(row);
 }
 
-/** 递归平铺抽屉条目（票 20）：子菜单渲染为组标题 + 子条目，任意层级展开。
- *  此前只平铺一级——插件菜单里带二级子菜单的条目（图片查看的滚动方向/幻灯间隔/滚屏速度、
- *  视频查看的默认倍速/播放窗口）被渲染成无动作死行，点了只关抽屉什么都不发生。 */
+/* 抽屉分组手风琴（对应桌面子菜单）：分组行自身无动作，点击展开/收起其下条目，
+   同层独占——展开一组自动收起兄弟组；切标签页/重开抽屉整体重建，天然全部收起。
+   子层逐层过滤桌面专属项：整组专属（如「窗口置顶」）在此整体消失，过滤后为空的
+   分组不渲染。此前为递归平铺（票 20）——插件二级子菜单曾是无动作死行，平铺修复了
+   可选性但列表随分组变长，现改为二级展开（分组术语见 GLOSSARY）。 */
 function appendDrawerRows(body: HTMLElement, items: MenuItemDef[], depth: number): void {
   for (const item of items) {
     if (item.sep) {
@@ -220,14 +254,36 @@ function appendDrawerRows(body: HTMLElement, items: MenuItemDef[], depth: number
       continue;
     }
     if (item.children) {
+      const sub = document.createElement("div");
+      sub.className = "drawer-group-body hidden";
+      appendDrawerRows(sub, filterDrawerItems(item.children(), isMobile()), depth + 1);
+      if (![...sub.children].some((el) => !el.classList.contains("dropdown-sep"))) continue;
       const head = document.createElement("div");
-      head.className = "drawer-subhead" + (depth > 0 ? " sub" : "");
-      head.textContent = item.label ?? "";
+      head.className = "dropdown-item drawer-group";
+      if (depth > 0) head.style.paddingLeft = `${18 + 16 * depth}px`;
+      const label = document.createElement("span");
+      label.appendChild(document.createTextNode(item.label ?? ""));
+      const arrow = document.createElement("span");
+      arrow.className = "drawer-group-arrow";
+      arrow.appendChild(iconEl("i-chevron-right"));
+      head.appendChild(label);
+      head.appendChild(arrow);
+      head.addEventListener("click", () => {
+        const opening = sub.classList.contains("hidden");
+        for (const child of Array.from(body.children)) {
+          if (child.classList.contains("drawer-group")) child.classList.remove("open");
+          if (child.classList.contains("drawer-group-body")) child.classList.add("hidden");
+        }
+        if (opening) {
+          head.classList.add("open");
+          sub.classList.remove("hidden");
+        }
+      });
       body.appendChild(head);
-      appendDrawerRows(body, item.children(), depth + 1);
+      body.appendChild(sub);
       continue;
     }
-    appendDrawerRow(body, item);
+    appendDrawerRow(body, item, depth);
   }
 }
 

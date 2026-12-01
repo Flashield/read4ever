@@ -2,8 +2,9 @@
 """移动布局与汉堡菜单抽屉（票 16）—— 浏览器验收。用法：先起**全新**的 dev 服务器（见 README），
 再 `python3 -I scripts/verify/verify_mobile_layout.py`。全部 PASS 退出码 0。
 
-覆盖（6 接缝）：①断点=尺寸双条件矩阵（D7）；②抽屉桌面专属项过滤（D8）；
-③欢迎文案按平台；④抽屉交互（开/组切换/执行即收/✕/Esc）；⑤移动布局要素
+覆盖（6 接缝）：①断点=尺寸双条件矩阵（D7）；②抽屉桌面专属项过滤（D8，含桌面专属组整组消失）；
+③欢迎文案按平台；④抽屉交互（开/组切换/执行即收/✕/Esc/分组手风琴二级展开：分组行展开收起、
+同层独占、切标签页重置）；⑤移动布局要素
 （菜单栏隐/合并顶条/浮层状态栏/面板全屏 overlay/输入框≥16px/overscroll/margin 清零）；
 ⑥横屏自动全屏联动（播放中转横屏自动进、手动退出防拉锯、回竖屏还原）。
 横屏体验优化（2026-11-30）：顶条+工具栏合并行 40px、六核心按钮移入、
@@ -221,17 +222,58 @@ with sync_playwright() as p:
     page.click("#drawer-tabs .drawer-tab:nth-child(3)")  # 阅读
     page.wait_for_timeout(150)
     body_txt = page.inner_text("#drawer-body")
-    check("M26 组切换渲染对应条目", "翻到下页" in body_txt, body_txt[:80])
+    check("M26 组切换渲染分组与一级条目",
+          all(s in body_txt for s in ["跳转", "滚屏速度", "添加书签"]), body_txt[:80])
+    check("M26b 组内条目收起不可见", "翻到下页" not in body_txt, body_txt[:80])
     ih = page.evaluate(
         "() => { const it = document.querySelector('#drawer-body .dropdown-item');"
         " return it ? it.getBoundingClientRect().height : 0; }")
     check("M30 抽屉条目触控目标足够高", ih >= 36, ih)
+
+    # 分组手风琴（对应桌面子菜单）：分组行展开/收起，同层独占，切组标签重置
+    def group_hidden(page, label):
+        return page.evaluate(
+            """(label) => { const h = [...document.querySelectorAll('#drawer-body .drawer-group')]
+                   .find((e) => e.textContent.trim() === label);
+                 return h ? h.nextElementSibling.classList.contains('hidden') : null; }""",
+            label,
+        )
+
+    page.click("#drawer-body .drawer-group:has-text('跳转')")
+    page.wait_for_timeout(150)
+    body_txt = page.inner_text("#drawer-body")
+    check("M31 展开分组见组内条目",
+          "翻到下页" in body_txt and group_hidden(page, "跳转") is False, body_txt[:80])
+    page.click("#drawer-body .drawer-group:has-text('滚屏速度')")
+    page.wait_for_timeout(150)
+    check("M32 同层独占（开新组自动收旧组）",
+          group_hidden(page, "跳转") is True and group_hidden(page, "滚屏速度") is False, None)
+    page.click("#drawer-tabs .drawer-tab:nth-child(2)")  # 视图
+    page.wait_for_timeout(150)
+    page.click("#drawer-tabs .drawer-tab:nth-child(3)")  # 回阅读
+    page.wait_for_timeout(150)
+    check("M33 切组标签重置全部收起", group_hidden(page, "滚屏速度") is True, None)
     page.click("#drawer-tabs .drawer-tab:nth-child(2)")  # 视图
     page.wait_for_timeout(150)
     page.click("#drawer-body .dropdown-item", timeout=2000)  # 首条 = 外观方案…
     page.wait_for_timeout(300)
     panel_open = page.evaluate("() => document.body.classList.contains('panel-open')")
     check("M27 点条目执行动作并收抽屉", (not drawer_open(page)) and panel_open,
+          f"drawer_open={drawer_open(page)} panel_open={panel_open}")
+    page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-escape'))")
+    page.wait_for_timeout(150)
+
+    # 分组内条目执行动作并收抽屉（回归平铺时代「死行」家族：二级条目必须可选）
+    page.click("#btn-hamburger")
+    page.wait_for_timeout(200)
+    page.click("#drawer-tabs .drawer-tab:nth-child(4)")  # 工具
+    page.wait_for_timeout(150)
+    page.click("#drawer-body .drawer-group:has-text('收藏与历史')")
+    page.wait_for_timeout(150)
+    page.click("#drawer-body .dropdown-item:has-text('历史记录…')")
+    page.wait_for_timeout(300)
+    panel_open = page.evaluate("() => document.body.classList.contains('panel-open')")
+    check("M34 组内条目执行动作并收抽屉", (not drawer_open(page)) and panel_open,
           f"drawer_open={drawer_open(page)} panel_open={panel_open}")
     page.evaluate("() => document.dispatchEvent(new CustomEvent('rb-escape'))")
     page.wait_for_timeout(150)
@@ -387,7 +429,13 @@ with sync_playwright() as p:
     page.click("#drawer-tabs .drawer-tab:nth-child(2)")  # 视图
     page.wait_for_timeout(150)
     vtxt = page.inner_text("#drawer-body")
-    check("M40b 视图组无边框/置顶项", all(s not in vtxt for s in ["无边框模式", "从不置顶", "播放时置顶", "总是置顶"]), vtxt[:120])
+    check("M40b 视图组无边框/置顶（含整组过滤）",
+          all(s not in vtxt for s in ["无边框模式", "窗口置顶", "从不置顶", "播放时置顶", "总是置顶"]), vtxt[:120])
+    page.click("#drawer-body .drawer-group:has-text('简繁显示')")
+    page.wait_for_timeout(150)
+    vtxt2 = page.inner_text("#drawer-body")
+    check("M40c 简繁分组展开见三态（非桌面专属组保留）",
+          all(s in vtxt2 for s in ["简体显示", "繁体显示", "原码显示"]), vtxt2[:120])
     sep_ok = page.evaluate(
         "() => { const kids = [...document.getElementById('drawer-body').children];"
         " if (kids.length && kids[0].classList.contains('dropdown-sep')) return 'head-sep';"
@@ -426,6 +474,32 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     dtxt = page.inner_text("#dropdown-content")
     check("D17 桌面下拉仍含隐藏到托盘/退出", ("隐藏到托盘" in dtxt) and ("退出" in dtxt), dtxt[:120])
+    page.mouse.click(500, 400)  # 点空白收下拉（Esc 不收桌面下拉——既有行为，Xvfb 验证已记）
+    page.wait_for_timeout(150)
+
+    # 桌面子菜单（分组）：视图菜单点简繁显示展开下级、勾选随选择即时求值
+    page.click('.menu-item[data-menu="view"]')
+    page.wait_for_timeout(200)
+    page.click("#dropdown-content .dropdown-item:has-text('简繁显示')")
+    page.wait_for_timeout(200)
+    sub = page.evaluate(
+        "() => { const s = document.querySelector('.dropdown-sub:not(.hidden) .dropdown-content');"
+        " return s ? [...s.querySelectorAll('.dropdown-item')].map((e) => e.textContent.trim()) : []; }")
+    check("D18 桌面简繁显示子菜单展开", sub == ["简体显示", "繁体显示", "原码显示"], str(sub))
+    page.click(".dropdown-sub:not(.hidden) .dropdown-item:has-text('繁体显示')")
+    page.wait_for_timeout(200)
+    page.mouse.click(500, 400)  # 执行即自收，再点空白防残留，之后重开视图菜单
+    page.wait_for_timeout(150)
+    page.click('.menu-item[data-menu="view"]')
+    page.wait_for_timeout(200)
+    page.click("#dropdown-content .dropdown-item:has-text('简繁显示')")
+    page.wait_for_timeout(200)
+    chk = page.evaluate(
+        "() => { const rows = [...document.querySelectorAll('.dropdown-sub:not(.hidden) .dropdown-item')];"
+        " const row = rows.find((e) => e.textContent.includes('繁体显示'));"
+        " return row ? row.querySelector('use')?.getAttribute('href') ?? '' : 'missing'; }")
+    check("D19 子菜单勾选态随选择更新", chk == "#i-check", str(chk))
+    page.mouse.click(500, 400)
     page.context.close()
 
     # ===== 接缝③：欢迎文案按平台 + 字体栈（2026-11-29 定案：阅读区栈禁 -apple-system/system-ui，
