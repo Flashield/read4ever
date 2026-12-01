@@ -24,6 +24,8 @@
 | `verify_icon.py` | 应用图标资产回归（2026-12-01 SVG 重绘）：源头 `icon.svg` 画布为正方形、`tauri.conf.json` 引用的图标文件齐全、iOS appiconset 尺寸/纯黑角/不透明、iPhone 圆角切割区零残留（内容都在安全区内）、桌面图标透明保留、**全量同步**（临时目录用 tauri icon 完整生成一遍，仓库每个产物须与之相同——PNG 比像素、icns 按内部块排序比内容、其余比字节；抓「改了 SVG 没重生成 / 只生成了一部分平台」，改一个颜色不重生成即 FAIL） | `uv run --with pillow -- python3 -I scripts/verify/verify_icon.py`（无需 dev 服务器；需要 node_modules 里的 tauri cli） |
 | `verify_no_hardcoded_colors.py` | 外壳硬编码色值禁令守卫（2026-12-01 #25，ADR 0003「新样式不得新增硬编码色值」机器执法）：styles.css 正文（`:root` 令牌定义区外）零硬编码色——豁免仅阅读区专属块（`.find-highlight` 查找高亮 / `.reader-content::-webkit-scrollbar` 阅读区滚动条 / `mark.kw-flash`+`@keyframes kw-flash` 正文闪示，均自带配色不随外壳换肤）；`var()` 带硬编码色回退禁令（一期令牌改名后 `--ui-dim` 僵尸回退静默生效的案中案）；外壳 TS 色值扫描——`themes.ts`/`app.ts`/`mock_backend.ts` 整文件豁免（阅读主题定义/默认值/演示后端），`panels.ts` 的自定义阅读主题取色器默认值 `#ffffff`/`#000000` 字面量豁免，新 TS 文件默认受检 | `python3 -I scripts/verify/verify_no_hardcoded_colors.py`（纯静态，无需 dev 服务器） |
 
+| `verify_follow_system_theme.py` | 跟随系统外观回归（ADR 0005 双槽派生）：theme 模式系统翻转零反应、切 system 播种亮槽+暗槽即效、系统翻转切槽、手动选主题写当前态槽、双槽直改、退回 theme 停用、分态壳色缓存与模式标记。mock 存内存不测重启——真重启恢复走 `npm run tauri dev` 人工关卡（切系统深浅后重启验证主题/壳色恢复） | 同浏览器脚本：`npm run dev` 后 `uv run --with playwright python3 -I scripts/verify/verify_follow_system_theme.py` |
+
 ## 已知坑（脚本已绕开，改脚本前先读）
 
 - **本机 Chromium 与 WebKitGTK 都没有 H.264 解码器**：mp4 演示内容出不了元数据——正好用作「未就绪」场景；其余场景往 `<video>` 实例注入 `videoWidth/videoHeight`（defineProperty）。真实解码验证用 Xvfb 跑桌面二进制 + ffmpeg 生成样本。
