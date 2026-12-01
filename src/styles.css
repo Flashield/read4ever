@@ -13,7 +13,8 @@
   /* ===== 外壳设计令牌（视觉现代化一期，ADR 0003）=====
      表面三层由暗到亮表达海拔：ui-bg（chrome 底座）→ panel-bg（面板）→ surface-raised
      （浮层：菜单/弹窗/查找栏）；surface-inset 最暗（输入框内嵌感）。
-     动效令牌只许 transform/opacity 参与（Q5 红线）；新样式不得新增硬编码色值 */
+     动效令牌只许 transform/opacity 参与（Q5 红线）；新样式不得新增硬编码色值
+     （scripts/verify/verify_no_hardcoded_colors.py 机器执法；阅读区专属色豁免，清单见守卫脚本） */
   --ui-bg: #232323;
   --panel-bg: #2a2a2c;
   --surface-raised: #2e2e30;
@@ -27,6 +28,11 @@
   --accent: #4a9eff;
   --accent-soft: rgba(74, 158, 255, 0.16);
   --danger: #ff6b6b;
+  --danger-dim: #d77;
+  --danger-hover: #c0392b;
+  --danger-soft: rgba(255, 107, 107, 0.45);
+  --success: #7ec97e;
+  --warning: #e5a03c;
   --radius-s: 4px;
   --radius-m: 6px;
   --radius-l: 10px;
@@ -35,8 +41,32 @@
   --shadow-panel-l: 6px 0 20px rgba(0, 0, 0, 0.35);
   --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.38);
   --shadow-modal: 0 4px 12px rgba(0, 0, 0, 0.4), 0 20px 56px rgba(0, 0, 0, 0.5);
+  --shadow-media: 0 0 24px rgba(0, 0, 0, 0.6);
   --card-bg: rgba(255, 255, 255, 0.045);
   --card-bg-hover: rgba(255, 255, 255, 0.09);
+  /* 覆盖层与玻璃：遮罩/轻提示/拖拽提示/滚动条拇指/移动顶条与状态栏毛玻璃/桌面浮层毛玻璃
+     （glass-float 同时是不支持 backdrop-filter 引擎的降级底色） */
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --toast-bg: rgba(0, 0, 0, 0.75);
+  --drop-hint-veil: rgba(0, 0, 0, 0.35);
+  --drop-hint-chip: rgba(0, 0, 0, 0.6);
+  --drop-hint-ring: rgba(255, 255, 255, 0.9);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+  --glass-topbar-bg: rgba(35, 35, 35, 0.6);
+  --glass-statusbar-bg: rgba(35, 35, 35, 0.55);
+  --glass-float-bg: rgba(44, 44, 46, 0.88);
+  /* 媒体查看器（图片/视频）专用底色：暗于外壳表面，让画面内容主导 */
+  --media-bg: #141414;
+  --video-black: #000;
+  /* 关键词检索：mark 芯片文字色 + 六色色相盘（统计条与索引 mark 同色区分） */
+  --kw-mark-ink: #1e1e1e;
+  --kw-pal-0: #4f9cf9;
+  --kw-pal-1: #f2a33c;
+  --kw-pal-2: #53c27e;
+  --kw-pal-3: #e06c9f;
+  --kw-pal-4: #b48ef7;
+  --kw-pal-5: #3ec6c6;
   --dur-fast: 140ms;
   --dur-med: 200ms;
   --dur-slow: 280ms;
@@ -196,7 +226,7 @@ body {
   padding-left: calc(6px + env(safe-area-inset-left));
   padding-right: calc(6px + env(safe-area-inset-right));
   /* 轻渐变（Q1 定案）：上缘微亮一档，工具栏有了「面」的朝向感，幅度克制到刚可感知 */
-  background: linear-gradient(180deg, #29292b, var(--ui-bg));
+  background: linear-gradient(180deg, var(--panel-bg), var(--ui-bg));
   border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
 }
@@ -408,7 +438,7 @@ body {
   left: 50%;
   bottom: 48px;
   transform: translateX(-50%) translateY(10px);
-  background: rgba(0, 0, 0, 0.75);
+  background: var(--toast-bg);
   color: var(--ui-text);
   font-size: 13px;
   padding: 8px 18px;
@@ -432,14 +462,14 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--drop-hint-veil);
   pointer-events: none;
 }
 #drop-hint span {
   padding: 14px 34px;
-  border: 2px dashed rgba(255, 255, 255, 0.9);
+  border: 2px dashed var(--drop-hint-ring);
   border-radius: var(--radius-l);
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--drop-hint-chip);
   color: var(--ui-text);
   font-size: 20px;
   letter-spacing: 2px;
@@ -714,7 +744,7 @@ body.folder-open #media-dock {
 .folder-inplace-head {
   padding: 4px 8px 2px;
   font-size: 12px;
-  color: var(--ui-dim, #888);
+  color: var(--ui-text-dim);
   white-space: nowrap;
 }
 
@@ -958,7 +988,7 @@ body.folder-open #media-dock {
 
 .smb-cached-badge {
   flex-shrink: 0;
-  color: #7ec97e;
+  color: var(--success);
   font-size: 11px;
 }
 
@@ -1097,7 +1127,7 @@ body.folder-open #media-dock {
 
 /* 加载失败的外部插件行（红色提示，仍可卸载） */
 .plugin-row.plugin-error .plugin-name {
-  color: #d77;
+  color: var(--danger-dim);
 }
 
 .plugin-panel-footer {
@@ -1110,7 +1140,7 @@ body.folder-open #media-dock {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background: #141414;
+  background: var(--media-bg);
 }
 
 .imgv-bar {
@@ -1246,7 +1276,7 @@ body.folder-open #media-dock {
   left: 50%;
   top: 50%;
   transform-origin: center;
-  box-shadow: 0 0 24px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-media);
 }
 
 .imgv-dir {
@@ -1337,7 +1367,7 @@ body.folder-open #media-dock {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #141414;
+  background: var(--media-bg);
   position: relative;
   overflow: hidden;
 }
@@ -1346,7 +1376,7 @@ body.folder-open #media-dock {
   max-width: 100%;
   max-height: 100%;
   outline: none;
-  background: #000;
+  background: var(--video-black);
 }
 
 /* 播放窗口缩放档位下画面随舞台放大到「视频 × 档位」（默认样式只限制不放大）；
@@ -1355,7 +1385,7 @@ body.folder-open #media-dock {
 .vv-video-scaled {
   width: 100%;
   height: 100%;
-  background: #141414;
+  background: var(--media-bg);
 }
 
 .vv-error {
@@ -1368,7 +1398,7 @@ body.folder-open #media-dock {
   color: var(--danger);
   font-size: 13px;
   text-align: center;
-  background: #141414;
+  background: var(--media-bg);
 }
 
 
@@ -1504,7 +1534,7 @@ body.folder-open #media-dock {
 }
 
 .list-item .item-delete:hover {
-  background: #c0392b;
+  background: var(--danger-hover);
   color: var(--ui-text);
 }
 
@@ -1607,7 +1637,7 @@ body.folder-open #media-dock {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0,0,0,0.55);
+  background: var(--backdrop);
 }
 
 .modal-content {
@@ -1752,7 +1782,7 @@ body.folder-open #media-dock {
 #kw-index::-webkit-scrollbar-thumb,
 .av-stage::-webkit-scrollbar-thumb,
 .imgv-stage::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-m);
 }
 
@@ -1766,7 +1796,7 @@ body.folder-open #media-dock {
 #kw-index::-webkit-scrollbar-thumb:hover,
 .av-stage::-webkit-scrollbar-thumb:hover,
 .imgv-stage::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* 焦点环（视觉现代化一期）：键盘可达性，触摸/鼠标点击不触发 */
@@ -1786,12 +1816,12 @@ textarea:focus {
 
 /* ========== 关键词检索与统计面板 ========== */
 /* 每个关键词一个色相，统计条与索引 mark 用同一颜色区分 */
-.kw-c0 { --kw-color: #4f9cf9; }
-.kw-c1 { --kw-color: #f2a33c; }
-.kw-c2 { --kw-color: #53c27e; }
-.kw-c3 { --kw-color: #e06c9f; }
-.kw-c4 { --kw-color: #b48ef7; }
-.kw-c5 { --kw-color: #3ec6c6; }
+.kw-c0 { --kw-color: var(--kw-pal-0); }
+.kw-c1 { --kw-color: var(--kw-pal-1); }
+.kw-c2 { --kw-color: var(--kw-pal-2); }
+.kw-c3 { --kw-color: var(--kw-pal-3); }
+.kw-c4 { --kw-color: var(--kw-pal-4); }
+.kw-c5 { --kw-color: var(--kw-pal-5); }
 
 .kw-toolbar {
   display: flex;
@@ -1841,7 +1871,7 @@ textarea:focus {
 
 .kw-toolbar button.danger-arm {
   color: var(--danger);
-  border-color: rgba(255, 107, 107, 0.45);
+  border-color: var(--danger-soft);
 }
 
 .kw-keywords {
@@ -1972,7 +2002,7 @@ textarea:focus {
 
 .kw-bar {
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--card-bg-hover);
   border-radius: var(--radius-s);
   margin-top: 5px;
   overflow: hidden;
@@ -2065,7 +2095,7 @@ textarea:focus {
 }
 
 .kw-mark {
-  color: #1e1e1e;
+  color: var(--kw-mark-ink);
   background: var(--kw-color, var(--accent));
   border-radius: 2px;
   padding: 0 1px;
@@ -2705,7 +2735,7 @@ body.fs-immersive.show-bottom #media-dock {
 }
 .tab.error .tab-title::after {
   content: " ⚠";
-  color: #e5a03c;
+  color: var(--warning);
 }
 .tab-close {
   min-width: 18px;
@@ -3032,7 +3062,7 @@ body.platform-touch .panel-left .panel-resize.at-right {
     padding-top: var(--safe-top);
     padding-left: calc(8px + env(safe-area-inset-left));
     padding-right: calc(8px + env(safe-area-inset-right));
-    background: rgba(35, 35, 35, 0.6);
+    background: var(--glass-topbar-bg);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--ui-border);
@@ -3238,7 +3268,7 @@ body.platform-touch .panel-left .panel-resize.at-right {
     height: auto;
     padding-top: 3px;
     padding-bottom: var(--safe-bottom);
-    background: rgba(35, 35, 35, 0.55);
+    background: var(--glass-statusbar-bg);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     font-size: 11px;
@@ -3406,7 +3436,7 @@ button,
   .dropdown,
   #find-bar,
   .modal-content {
-    background: rgba(44, 44, 46, 0.88);
+    background: var(--glass-float-bg);
     -webkit-backdrop-filter: blur(20px) saturate(1.25);
     backdrop-filter: blur(20px) saturate(1.25);
   }

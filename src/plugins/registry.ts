@@ -512,7 +512,7 @@ function renderPluginPanel(): void {
   if (!box) return;
   box.innerHTML = "";
   if (plugins.length === 0 && loadErrors.length === 0) {
-    box.innerHTML = '<div style="padding:16px;font-size:12px;color:#888">暂无已安装插件。</div>';
+    box.innerHTML = '<div style="padding:16px;font-size:12px;color:var(--ui-text-faint)">暂无已安装插件。</div>';
     return;
   }
   for (const p of plugins) {

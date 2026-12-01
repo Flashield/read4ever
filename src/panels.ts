@@ -150,7 +150,7 @@ function renderBookmarks(): void {
   list.innerHTML = "";
   const all = app.state.store.bookmarks;
   if (all.length === 0) {
-    list.innerHTML = '<div style="padding:16px;font-size:12px;color:#888">暂无书签。按 Ctrl+B 在当前位置快速添加。</div>';
+    list.innerHTML = '<div style="padding:16px;font-size:12px;color:var(--ui-text-faint)">暂无书签。按 Ctrl+B 在当前位置快速添加。</div>';
     return;
   }
   all.forEach((b, i) => {
@@ -431,7 +431,7 @@ function renderBookshelfList(): void {
   const shelf = app.activeShelf();
   if (shelf.items.length === 0) {
     const empty = document.createElement("div");
-    empty.style.cssText = "padding:16px;font-size:12px;color:#888";
+    empty.style.cssText = "padding:16px;font-size:12px;color:var(--ui-text-faint)";
     empty.textContent = `「${shelf.name}」空空如也。打开一本书后点「添加当前」收进来。`;
     list.appendChild(empty);
     return;
@@ -440,7 +440,7 @@ function renderBookshelfList(): void {
   if (tagEditPath && !visible.some((v) => v.item.filePath === tagEditPath)) tagEditPath = null;
   if (visible.length === 0) {
     const empty = document.createElement("div");
-    empty.style.cssText = "padding:16px;font-size:12px;color:#888";
+    empty.style.cssText = "padding:16px;font-size:12px;color:var(--ui-text-faint)";
     empty.textContent = "没有匹配的收藏，试试调整搜索词或标签筛选。";
     list.appendChild(empty);
     return;
@@ -456,7 +456,7 @@ function renderHistory(): void {
   list.innerHTML = "";
   const all = app.state.store.history;
   if (all.length === 0) {
-    list.innerHTML = '<div style="padding:16px;font-size:12px;color:#888">暂无阅读记录。</div>';
+    list.innerHTML = '<div style="padding:16px;font-size:12px;color:var(--ui-text-faint)">暂无阅读记录。</div>';
     return;
   }
   all.forEach((h, i) => {
