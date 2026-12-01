@@ -95,6 +95,15 @@ pub struct Settings {
     pub custom_bg: String,
     #[serde(default)]
     pub custom_text: String,
+    /// 外壳/主题明暗模式："theme" 跟随阅读主题（默认）| "system" 跟随系统（ADR 0005）
+    #[serde(default = "default_shell_mode")]
+    pub shell_mode: String,
+    /// 跟随系统模式的亮色主题槽（空=未播种，派生时回退 themeName）
+    #[serde(default)]
+    pub light_theme_name: String,
+    /// 跟随系统模式的暗色主题槽
+    #[serde(default = "default_system_dark_theme")]
+    pub system_dark_theme: String,
     pub font_family: String,
     pub font_size: f64,
     pub line_spacing: f64,
@@ -188,6 +197,14 @@ fn default_on_top_mode() -> String {
     "never".to_string()
 }
 
+fn default_shell_mode() -> String {
+    "theme".to_string()
+}
+
+fn default_system_dark_theme() -> String {
+    "夜间黑".to_string()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -195,6 +212,9 @@ impl Default for Settings {
             custom_themes: Vec::new(),
             custom_bg: "#ffffff".to_string(),
             custom_text: "#000000".to_string(),
+            shell_mode: "theme".to_string(),
+            light_theme_name: String::new(),
+            system_dark_theme: "夜间黑".to_string(),
             font_family: "SimSun".to_string(),
             font_size: 18.0,
             line_spacing: 1.8,
@@ -434,6 +454,25 @@ mod tests {
         let json = format!(r#"{{ {}, "bookmarks": [], "history": [] }}"#, SETTINGS_JSON);
         let store: StoreData = serde_json::from_str(&json).unwrap();
         assert!(!store.settings.allow_multiple_instances);
+    }
+
+    /// 旧版 store（无明暗模式字段）解析 → serde default 生效：theme 模式、暗槽「夜间黑」、亮槽空
+    #[test]
+    fn settings_without_shell_fields_defaults() {
+        let json = format!(r#"{{ {}, "bookmarks": [], "history": [] }}"#, SETTINGS_JSON);
+        let store: StoreData = serde_json::from_str(&json).unwrap();
+        assert_eq!(store.settings.shell_mode, "theme");
+        assert_eq!(store.settings.light_theme_name, "");
+        assert_eq!(store.settings.system_dark_theme, "夜间黑");
+    }
+
+    /// 新字段序列化为 camelCase（前端 types.ts 一一对应的契约）
+    #[test]
+    fn shell_fields_serialize_camel_case() {
+        let out = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(out.contains("\"shellMode\":\"theme\""), "shellMode: {out}");
+        assert!(out.contains("\"lightThemeName\":\"\""), "lightThemeName: {out}");
+        assert!(out.contains("\"systemDarkTheme\":\"夜间黑\""), "systemDarkTheme: {out}");
     }
 
     const SETTINGS_JSON: &str = r#""settings": {
