@@ -488,7 +488,14 @@ body {
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 30px 40px;
+  /* 排版精修（#22）：行宽上限 42em 盒宽居中——大屏一行百字的阅读工学硬伤；
+     border-box 含边距即正文约 37-38 字/行，em 制保证任何字号每行字数恒定；
+     容器背景与阅读区同色，居中两侧无视觉接缝，滚动条贴文字右缘（微信读书同款布局） */
+  max-width: 42em;
+  margin: 0 auto;
+  /* 页边距 em 制随字号缩放（#22）：默认 18px 字号下 1.667em/2.222em ≈ 30px/40px，
+     与旧固定值像素级一致；字号调大边距随比例舒展 */
+  padding: 1.667em 2.222em;
   background: var(--reader-bg);
   color: var(--reader-text);
   font-family: SimSun, serif;
@@ -505,6 +512,9 @@ body {
   column-count: 2;
   column-gap: 40px;
   column-fill: auto;
+  /* 双页合计上限（#22）：82em 盒宽 → 每列约 37.7em 与单页正文同宽；
+     共用 42em 会把双列压到约 17 字/列，双页在高分屏失去意义 */
+  max-width: 82em;
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -3327,6 +3337,12 @@ body.platform-touch .panel-left .panel-resize.at-right {
   .reader-content, .dropdown-content, .side-panel, .panel-body, .folder-list,
   #kw-stats, #kw-index {
     overscroll-behavior: contain;
+  }
+
+  /* 移动端页边距收紧（#22）：竖屏 iPhone 左右 40px 占比 20%+；固定 px 不随字号
+     放大（小屏上大边距挤占正文），行宽上限在窄视口自然失效（max-width > 视口宽） */
+  .reader-content {
+    padding: 12px 18px;
   }
 
   /* 右面板/文件夹侧栏改全屏 overlay（D8）：铺满视口、margin 让位清零。

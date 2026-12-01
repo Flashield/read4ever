@@ -39,7 +39,11 @@ const WELCOME_MOBILE_LEAD = "文本阅读器 — 点菜单按钮打开文件，�
 
 export function init(h: ReaderHooks): void {
   hooks = h;
-  el().addEventListener("scroll", () => hooks.onProgress());
+  el().addEventListener("scroll", () => {
+    captureAnchor();
+    hooks.onProgress();
+  });
+  window.addEventListener("resize", onResize);
   window.addEventListener("mousemove", onMouseMove);
 }
 
@@ -56,6 +60,8 @@ function onMouseMove(): void {
 /* ========== 内容 ========== */
 
 export function setContent(text: string): void {
+  // 裸文本渲染是刻意架构（#22 裁决）：段间空行/段首缩进依赖源文本，「重新排版」（F5）
+  // 是既有解法；勿轻率 <p> 化——查找高亮/双页分栏/选区/触屏手势全依赖此模型
   const e = el();
   e.textContent = text;
   e.scrollTop = 0;
@@ -90,23 +96,66 @@ export function setRatio(r: number): void {
   else e.scrollTop = r * (e.scrollHeight - e.clientHeight);
 }
 
+/* 视口重排防假末尾（#22）：旋转/缩放视口会等比改写可滚动高度，浏览器把超出新上限的
+   scrollTop 钳到末尾——滚屏引擎下一帧即误判「文末」自停（verify_mobile_layout X7 实证：
+   横屏播放中转竖屏，旧 30px 边距恰好躲过钳位、收紧到 12px 后确定性触发假停机）。
+   滚动时随记内容比例，resize 发现被钳到（假）末尾即按重排前比例回锚，旋转不丢位置；
+   真读到底（比例 ≥0.999 与 isAtEnd 同口径）不干预。程序化写 scrollTop 会触发 scroll
+   事件，captureAnchor 挂在滚动监听即覆盖引擎逐帧写入 */
+let anchorRatio = 0;
+
+function captureAnchor(): void {
+  const e = el();
+  const max = dual ? e.scrollWidth - e.clientWidth : e.scrollHeight - e.clientHeight;
+  if (max > 0) anchorRatio = (dual ? e.scrollLeft : e.scrollTop) / max;
+}
+
+function onResize(): void {
+  const e = el();
+  const max = dual ? e.scrollWidth - e.clientWidth : e.scrollHeight - e.clientHeight;
+  if (max <= 0) return;
+  const pos = dual ? e.scrollLeft : e.scrollTop;
+  if (pos >= max - 1 && anchorRatio < 0.999) {
+    if (dual) e.scrollLeft = anchorRatio * max;
+    else e.scrollTop = anchorRatio * max;
+  }
+}
+
 function isAtEnd(): boolean {
   return getRatio() >= 0.999;
 }
 
 /* ========== 翻页 ========== */
 
+/* 页栅步进（#22 漏行修复）：一页 = 视口高扣去上下内边距——旧步进 clientHeight 在上下
+   padding 存在时每页漏一条 padding 带的内容（约一行字）。页边距已 em 化随字号变，
+   每翻现读 computed 值（页模式翻页每秒一次、手动翻页按键级，开销可忽略） */
+function pageStep(): number {
+  const e = el();
+  const cs = getComputedStyle(e);
+  return Math.max(1, e.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+}
+
+/* 双页列栅步进：两列 + 列距合计（视口宽 − 左右内边距 + 列距）——旧步进 clientWidth
+   每次多走一个列距，文字相对列栅逐页错位（列布局在 padding 内侧起排） */
+function dualStep(e: HTMLElement): number {
+  const cs = getComputedStyle(e);
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const gap = parseFloat(cs.columnGap) || 0;
+  return Math.max(1, e.clientWidth - padX + gap);
+}
+
 export function pageDown(): void {
   const e = el();
-  if (dual) e.scrollLeft += e.clientWidth;
-  else e.scrollTop += e.clientHeight;
+  if (dual) e.scrollLeft += dualStep(e);
+  else e.scrollTop += pageStep();
   hooks.onProgress();
 }
 
 export function pageUp(): void {
   const e = el();
-  if (dual) e.scrollLeft -= e.clientWidth;
-  else e.scrollTop -= e.clientHeight;
+  if (dual) e.scrollLeft -= dualStep(e);
+  else e.scrollTop -= pageStep();
   hooks.onProgress();
 }
 

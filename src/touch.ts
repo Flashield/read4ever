@@ -143,6 +143,7 @@ function onTouchMove(e: TouchEvent): void {
     !navLocked &&
     !longFired &&
     !isOpen() && // 上下文菜单开着不再换文件
+    !pluginViewActive() && // 插件视图让路（容器级监听后事件会流经这里，#22）
     Math.abs(dx) >= SWIPE_THRESHOLD &&
     Math.abs(dx) >= Math.abs(dy) &&
     !reader.isDual()
@@ -167,6 +168,13 @@ function liftFinger(e: TouchEvent | null): void {
     return;
   }
   const isTap = !crossed && !navLocked && !longFired && Date.now() - startT < LONGPRESS_MS;
+  // 容器级监听（#22 行宽上限后阅读区两侧留白同为点按面）：插件视图显示期间整体让路——
+  // 不拦不判。旧挂 reader-content 时事件根本不流经这里；preventDefault 会杀合成 click，
+  // 破坏视频单击播放等插件的原生点击行为
+  if (pluginViewActive()) {
+    resetTracking();
+    return;
+  }
   if (isTap && selectionNonEmpty()) return; // 有选区：不拦原生点按塌陷选区
   if (navLocked || longFired || crossed || isTap) {
     e.preventDefault(); // 识别吃掉的手势不再合成鼠标事件（防误触穿到下拉/双击编辑）
@@ -187,13 +195,15 @@ function onTouchCancel(): void {
 }
 
 export function initTouchGestures(): void {
-  const el = document.getElementById("reader-content");
-  if (!el) return;
-  el.addEventListener("touchstart", onTouchStart, { passive: true });
-  el.addEventListener("touchmove", onTouchMove, { passive: true });
-  el.addEventListener("touchend", onTouchEnd, { passive: false });
-  el.addEventListener("touchcancel", onTouchCancel, { passive: true });
+  // 容器级挂载（#22 行宽上限后阅读区两侧留白同为点按面——iPad 桌面布局触屏的
+  // 两侧留白不能成死区）；插件视图（宿主子元素）整体让路见 liftFinger/onTouchMove
+  const host = document.getElementById("reader-container");
+  if (!host) return;
+  host.addEventListener("touchstart", onTouchStart, { passive: true });
+  host.addEventListener("touchmove", onTouchMove, { passive: true });
+  host.addEventListener("touchend", onTouchEnd, { passive: false });
+  host.addEventListener("touchcancel", onTouchCancel, { passive: true });
   // 原生 contextmenu 通道：平台真弹了就让它弹（app.ts 监听器负责显示），
   // 撤掉我方长按计时器，双通道不重复
-  el.addEventListener("contextmenu", cancelLongTimer);
+  host.addEventListener("contextmenu", cancelLongTimer);
 }
