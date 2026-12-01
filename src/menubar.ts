@@ -2,6 +2,7 @@
 import * as app from "./app";
 import * as reader from "./reader";
 import * as folder from "./folder";
+import { api } from "./api";
 import * as registry from "./plugins/registry";
 import { isMobile } from "./platform";
 import { showDropdown, hideDropdown, isOpen, type MenuItemDef } from "./dropdown";
@@ -14,11 +15,7 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
     {
       label: "浏览 SMB 远程共享…",
       shortcut: "Ctrl+Alt+O",
-      action: () =>
-        void (async () => {
-          await folder.openFolderPanel();
-          await folder.switchSideTab("smb");
-        })(),
+      action: () => void folder.openSmbPanel(),
     },
     { sep: true },
     { label: "上一个文件", shortcut: "Ctrl+PgUp", action: () => app.gotoPrevFile(), disabled: !app.state.filePath && !registry.isActive() },
@@ -136,7 +133,7 @@ const MENUS: Record<string, () => MenuItemDef[]> = {
   ],
   help: () => [
     { label: "快捷键列表…", shortcut: "F1", action: showShortcuts },
-    { label: "关于 Read4Ever…", action: showAbout },
+    { label: "关于 Read4Ever…", action: () => void showAbout() },
   ],
 };
 
@@ -176,10 +173,18 @@ function showShortcuts(): void {
   );
 }
 
-function showAbout(): void {
+async function showAbout(): Promise<void> {
+  let version = "";
+  try {
+    version = await api.getAppVersion();
+  } catch {
+    // 拿不到版本号（如浏览器 mock 异常）就不显示版本行，不弹错误
+  }
+  // mock 兜底返回「开发版」：直接标注开发版，避免「版本 开发版」的语义重复
+  const vLine = !version ? "" : version === "开发版" ? "（开发版）" : `（版本 ${version}）`;
   app.showMessage(
     "关于 Read4Ever",
-    "Read4Ever - 文本阅读器\n\n" +
+    `Read4Ever - 文本阅读器${vLine}\n\n` +
       "复刻自经典阅读软件 ReadBook 的便携功能：\n" +
       "· 打开 TXT 与 ZIP 内的 TXT，自动识别编码\n" +
       "· 十余种阅读配色方案，字体字号行距可调\n" +
@@ -366,13 +371,8 @@ export function initMenubar(): void {
     document.getElementById(id)?.addEventListener("click", fn);
   };
   bind("btn-open", () => app.openFileDialog());
-  bind("btn-folder", () => void folder.pickFolder());
-  bind("btn-smb", () =>
-    void (async () => {
-      await folder.openFolderPanel();
-      await folder.switchSideTab("smb");
-    })()
-  );
+  // 文件夹按钮：打开左侧栏（本地/远程标签合并入口，恢复上次标签；SMB 按钮已并入）
+  bind("btn-folder", () => void folder.openFolderPanel());
   bind("btn-prev-file", () => app.gotoPrevFile());
   bind("btn-next-file", () => app.gotoNextFile());
   bind("btn-scroll", () => app.togglePlayback());
@@ -387,6 +387,7 @@ export function initMenubar(): void {
   bind("btn-simp-trad", () => app.cycleDisplayMode());
   bind("btn-dual-page", () => app.toggleDual());
   bind("btn-fullscreen", () => app.toggleFullscreen());
+  bind("btn-borderless", () => void app.toggleBorderless());
   bind("btn-on-top", () => app.cycleOnTop());
   bind("btn-hide", () => app.hideToTray());
 

@@ -101,7 +101,7 @@ with sync_playwright() as p:
         )
 
     page = new_page(browser, 390, 844, MOBILE_UA)
-    hide_on_mobile = ["#btn-smb", "#btn-page-mode", "#btn-keyword", "#btn-bookmark-list",
+    hide_on_mobile = ["#btn-page-mode", "#btn-keyword", "#btn-bookmark-list",
                       "#btn-bookshelf", "#btn-history", "#btn-reorder", "#btn-simp-trad",
                       "#btn-dual-page", "#btn-on-top", "#btn-hide",
                       "#btn-folder", "#btn-prev-file", "#btn-next-file", "#file-info"]

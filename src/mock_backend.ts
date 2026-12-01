@@ -809,6 +809,9 @@ window.__TAURI_INTERNALS__ = {
           documentsDir: "",
         });
       }
+      case "get_app_version":
+        // 浏览器演示无真实版本号：显示「开发版」，不写死会漂移的假版本
+        return Promise.resolve("开发版");
       case "save_store": {
         // 浏览器验证缝：PDF 插件进度落盘的外部可观察信号——与上一次持久化的存档串比较
         //（mock 的 invoke 收到的是活对象引用，改前/改后同源比较恒相等，故记最近持久化值）

@@ -320,6 +320,12 @@ pub fn get_platform(app: AppHandle) -> PlatformInfo {
     }
 }
 
+/// 应用版本号（关于弹窗显示；读 tauri.conf.json 的 version）
+#[tauri::command]
+pub fn get_app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 /// 导入文件到书库（票 14，D2 通道一）：picker 拿到的 Caches 副本拷入库根下
 /// dest 子目录（缺省 Inbox/），返回存储化路径令牌。仅移动端有书库概念
 /// （桌面恒等映射无书库，前端 isMobile 门控调用）

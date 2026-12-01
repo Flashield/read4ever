@@ -129,6 +129,7 @@ pub fn run() {
             wake::set_keep_awake,
             commands::take_pending_opens,
             commands::get_platform,
+            commands::get_app_version,
             commands::import_files,
             commands::get_library_dir,
             commands::list_inplace_files,

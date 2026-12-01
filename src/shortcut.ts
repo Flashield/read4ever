@@ -36,11 +36,7 @@ export function initShortcuts(): void {
         case "o":
           e.preventDefault();
           if (e.shiftKey) void folder.pickFolder();
-          else if (e.altKey)
-            void (async () => {
-              await folder.openFolderPanel();
-              await folder.switchSideTab("smb");
-            })();
+          else if (e.altKey) void folder.openSmbPanel();
           else app.openFileDialog();
           return;
         case "w":

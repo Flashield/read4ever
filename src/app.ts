@@ -1600,6 +1600,7 @@ export function updateUI(): void {
   setBtn("btn-page-mode", reader.getMode() === "page");
   setBtn("btn-dual-page", reader.isDual());
   setBtn("btn-fullscreen", isFullscreen());
+  setBtn("btn-borderless", fullscreen.isBorderless());
   const topMode = fullscreen.getOnTopMode();
   setBtn("btn-on-top", topMode !== "never");
   const topBtn = document.getElementById("btn-on-top");

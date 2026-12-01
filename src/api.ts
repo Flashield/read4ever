@@ -43,6 +43,7 @@ export const api = {
   // 沉浸态系统状态栏显隐（iOS 生效，桌面/浏览器后端 no-op 自门控）
   setStatusBarHidden: (hidden: boolean) => invoke<void>("set_status_bar_hidden", { hidden }),
   getPlatform: () => invoke<PlatformInfo>("get_platform"),
+  getAppVersion: () => invoke<string>("get_app_version"),
 
   /* 书库导入（移动端，票 14）：picker 副本拷入书库，返回存储路径令牌。
      路径是不透明令牌：令牌只能原样传回后端，TS 不得拼路径 */

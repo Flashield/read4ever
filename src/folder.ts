@@ -66,6 +66,13 @@ export async function openFolderPanel(): Promise<void> {
   await renderAll();
 }
 
+/** 打开文件夹侧栏并切到远程标签（SMB 入口统一缝）：菜单项、Ctrl+Alt+O、
+ *  远程定位共用；与工具栏按钮（恢复上次标签）有意不同 */
+export async function openSmbPanel(): Promise<void> {
+  await openFolderPanel();
+  await switchSideTab("smb");
+}
+
 function closeFolderPanel(): void {
   if (!open) return;
   open = false;
@@ -174,13 +181,13 @@ async function expandTo(base: string, sep: string, dirPath: string): Promise<voi
  *  找不到时轻提示；目录读不出来的情况 loadChildren 已弹过原始报错，不重复 */
 export async function revealFile(path: string): Promise<void> {
   if (!path) return;
-  await openFolderPanel();
   if (path.startsWith("smb://")) {
-    // 远程路径：切远程标签，由 smb 模块展开定位
-    await switchSideTab("smb");
+    // 远程路径：开侧栏切远程标签，由 smb 模块展开定位
+    await openSmbPanel();
     await import("./smb").then((m) => m.revealRemote(path));
     return;
   }
+  await openFolderPanel();
   await switchSideTab("local");
   lastLoadFailed = false;
   // 原地文件（票 15）：不在目录树里，直接在「原地文件」列表定位高亮
