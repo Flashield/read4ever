@@ -23,7 +23,7 @@
 **Files:**
 - Modify: `src-tauri/src/store.rs`（Settings 结构体 ~L97 `custom_text` 之后、默认值函数区 ~L184、`impl Default for Settings` ~L189、tests 模块 ~L416）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `store.rs` 的 `mod tests` 内（`settings_without_allow_multiple_default_false` 测试之后）加：
 
@@ -48,12 +48,12 @@
     }
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd src-tauri && cargo test settings_without_shell_fields_defaults shell_fields_serialize_camel_case`
 Expected: **编译失败**（`shell_mode` 等字段不存在）——这就是红的形态。
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 3a. Settings 结构体 `custom_text` 字段（`#[serde(default)] pub custom_text: String,` 之后）加：
 
@@ -89,12 +89,12 @@ fn default_system_dark_theme() -> String {
             system_dark_theme: "夜间黑".to_string(),
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `cd src-tauri && cargo test`
 Expected: 全部 PASS（含既有测试）。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add src-tauri/src/store.rs
@@ -111,7 +111,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Modify: `src/types.ts:18-58`（Settings 接口）
 - Modify: `src/app.ts:35-77`（defaultStore）与 `src/app.ts:87-120`（mergeDefaults）
 
-- [ ] **Step 1: types.ts Settings 接口加字段**
+- [x] **Step 1: types.ts Settings 接口加字段**
 
 在 `customText: string;` 行后加：
 
@@ -121,7 +121,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
   systemDarkTheme: string; // 跟随系统模式暗色主题槽
 ```
 
-- [ ] **Step 2: defaultStore 补默认值**
+- [x] **Step 2: defaultStore 补默认值**
 
 `defaultStore()` 的 `customText: "#000000",` 行后加：
 
@@ -131,7 +131,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
       systemDarkTheme: "夜间黑", // 跟随系统模式暗色槽
 ```
 
-- [ ] **Step 3: mergeDefaults 补守卫**
+- [x] **Step 3: mergeDefaults 补守卫**
 
 `mergeDefaults` 中 customThemes 规范化块（`merged.settings.customThemes = ...` 之后、书架迁移之前）加（`findThemeByName` 已在 app.ts:5 导入）：
 
@@ -154,12 +154,12 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 （注：必须在 customThemes 规范化之后——槽名校验依赖规范化后的主题列表。）
 
-- [ ] **Step 4: 构建验证**
+- [x] **Step 4: 构建验证**
 
 Run: `npm run build`
 Expected: tsc + vite 全绿。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add src/types.ts src/app.ts
@@ -176,7 +176,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Modify: `src/themes.ts`（systemDark 助手 + applyTheme 分态缓存）
 - Modify: `src/app.ts:159-202`（applyAppearance/applyThemeByName/applyCustomLook）+ boot（~L1648 后加监听）
 
-- [ ] **Step 1: themes.ts 加 systemDark 助手**
+- [x] **Step 1: themes.ts 加 systemDark 助手**
 
 `isLightBg` 函数之后加：
 
@@ -187,7 +187,7 @@ export function systemDark(): boolean {
 }
 ```
 
-- [ ] **Step 2: applyTheme 分态缓存**
+- [x] **Step 2: applyTheme 分态缓存**
 
 `applyTheme` 末尾 localStorage 块改为（原块只有 `setItem("rb-shell-mode", shell)`）：
 
@@ -201,7 +201,7 @@ export function systemDark(): boolean {
   }
 ```
 
-- [ ] **Step 3: app.ts 派生函数 + applyAppearance 改造**
+- [x] **Step 3: app.ts 派生函数 + applyAppearance 改造**
 
 app.ts 顶部 themes 导入补 `systemDark`：
 
@@ -255,7 +255,7 @@ export function applyAppearance(): void {
 }
 ```
 
-- [ ] **Step 4: applyThemeByName 槽位写入**
+- [x] **Step 4: applyThemeByName 槽位写入**
 
 `applyThemeByName` 替换为：
 
@@ -281,7 +281,7 @@ export function applyThemeByName(name: string): void {
 
 （`applyCustomLook` 不动——themeName="自定义" 走 effectiveThemeName 的恒生效分支。）
 
-- [ ] **Step 5: boot 注册 matchMedia 监听**
+- [x] **Step 5: boot 注册 matchMedia 监听**
 
 boot 中 `applyAppearance();`（~L1648）之后加：
 
@@ -294,12 +294,12 @@ boot 中 `applyAppearance();`（~L1648）之后加：
   });
 ```
 
-- [ ] **Step 6: 构建验证**
+- [x] **Step 6: 构建验证**
 
 Run: `npm run build`
 Expected: 全绿。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add src/themes.ts src/app.ts
@@ -317,7 +317,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 **注意：CRLF 行尾，用编辑工具改，勿整文件重写。**
 
-- [ ] **Step 1: 预绘脚本替换**
+- [x] **Step 1: 预绘脚本替换**
 
 头部内联脚本（`<!-- 外壳明暗预绘 ... -->` 注释 + `<script>...</script>` 整块）替换为：
 
@@ -342,7 +342,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     </script>
 ```
 
-- [ ] **Step 2: 外观面板加三组控件**
+- [x] **Step 2: 外观面板加三组控件**
 
 `<div class="setting-group">`（预设方案组，含 `#theme-select`，L300-303）之后插入：
 
@@ -365,12 +365,12 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         </div>
 ```
 
-- [ ] **Step 3: 构建验证**
+- [x] **Step 3: 构建验证**
 
 Run: `npm run build`
 Expected: 全绿。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add index.html
@@ -386,11 +386,11 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 **Files:**
 - Modify: `src/panels.ts`（themes 导入、initThemePanel ~L544、syncThemeControls ~L497）
 
-- [ ] **Step 1: 补导入**
+- [x] **Step 1: 补导入**
 
 panels.ts 现有 `from "./themes"` 导入行补 `systemDark`（保留既有 `getAllThemeNames`/`findThemeByName`/`FONT_OPTIONS` 等不动）。
 
-- [ ] **Step 2: 槽位下拉重建与同步助手**
+- [x] **Step 2: 槽位下拉重建与同步助手**
 
 `rebuildThemeSelect` 之后加：
 
@@ -423,7 +423,7 @@ function syncShellFollowControls(): void {
 }
 ```
 
-- [ ] **Step 3: initThemePanel 接线**
+- [x] **Step 3: initThemePanel 接线**
 
 `$("theme-select")` 的 change 监听之后加：
 
@@ -451,7 +451,7 @@ function syncShellFollowControls(): void {
   $("dark-theme-select").addEventListener("change", slotHandler("systemDarkTheme", "dark-theme-select"));
 ```
 
-- [ ] **Step 4: syncThemeControls 挂同步**
+- [x] **Step 4: syncThemeControls 挂同步**
 
 `syncThemeControls` 末尾（size-preset 循环后）加一行：
 
@@ -459,12 +459,12 @@ function syncShellFollowControls(): void {
   syncShellFollowControls();
 ```
 
-- [ ] **Step 5: 构建验证**
+- [x] **Step 5: 构建验证**
 
 Run: `npm run build`
 Expected: 全绿。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add src/panels.ts
@@ -484,7 +484,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 **前置：** `npm run dev` 起着（1420）；跑前重启 dev 服务器（AGENTS 既有坑）。
 **已知边界：** mock 后端 `save_store` 只存内存，reload 即复位设置——本脚本全部断言在单页会话内完成；「真重启恢复」走 Task 8 人工关卡。浏览器 localStorage 不受 reload 影响，缓存键断言可做。
 
-- [ ] **Step 1: 写脚本**
+- [x] **Step 1: 写脚本**
 
 ```python
 #!/usr/bin/env python3
@@ -613,12 +613,12 @@ print(f"\n{'ALL GREEN' if ok else 'RED'}  {sum(results)}/{len(results)}")
 sys.exit(0 if ok else 1)
 ```
 
-- [ ] **Step 2: 跑脚本**
+- [x] **Step 2: 跑脚本**
 
 Run: `uv run --with playwright python3 -I scripts/verify/verify_follow_system_theme.py`
 Expected: 若前序任务实现完整则全绿；任一 FAIL 即回到对应 Task 修（不要改断言迁就 bug）。
 
-- [ ] **Step 3: verify README 补行**
+- [x] **Step 3: verify README 补行**
 
 `scripts/verify/README.md` 表加一行（样式对齐既有行）：
 
@@ -626,7 +626,7 @@ Expected: 若前序任务实现完整则全绿；任一 FAIL 即回到对应 Tas
 | `verify_follow_system_theme.py` | 跟随系统外观回归（ADR 0005 双槽派生）：theme 模式系统翻转零反应、切 system 播种亮槽+暗槽即效、系统翻转切槽、手动选主题写当前态槽、双槽直改、退回 theme 停用、分态壳色缓存与模式标记。mock 存内存不测重启——真重启恢复走 `npm run tauri dev` 人工关卡（切系统深浅后重启验证主题/壳色恢复） | 同浏览器脚本：`npm run dev` 后 `uv run --with playwright python3 -I scripts/verify/verify_follow_system_theme.py` |
 ```
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add scripts/verify/verify_follow_system_theme.py scripts/verify/README.md
@@ -645,7 +645,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Modify: `GLOSSARY.md`（界面分层节加「跟随系统」词条）
 - Modify: `README.md`（功能表）
 
-- [ ] **Step 1: 写 ADR 0005**
+- [x] **Step 1: 写 ADR 0005**
 
 ```markdown
 # 跟随系统外观双槽派生
@@ -676,7 +676,7 @@ ADR 0004 兑现外壳明暗联动时拒绝了「prefers-color-scheme 跟随系�
 - 主题切换渐变（issue #26）若做，系统翻转触发的主题切换是其动画对象之一。
 ```
 
-- [ ] **Step 2: ADR 0004 头部标注**
+- [x] **Step 2: ADR 0004 头部标注**
 
 `0004-外壳明暗联动.md` 的 status 行后加一行：
 
@@ -684,7 +684,7 @@ ADR 0004 兑现外壳明暗联动时拒绝了「prefers-color-scheme 跟随系�
 修订：拒绝「prefers-color-scheme 跟随系统」结论被 [ADR 0005](0005-跟随系统外观双槽派生.md) 解除（2026-12-01），其余继续有效。
 ```
 
-- [ ] **Step 3: GLOSSARY 词条**
+- [x] **Step 3: GLOSSARY 词条**
 
 「界面分层」节（设计令牌词条之后）加：
 
@@ -694,7 +694,7 @@ ADR 0004 兑现外壳明暗联动时拒绝了「prefers-color-scheme 跟随系�
 _Avoid_: 深色模式（与阅读主题明暗撞义）、暗色主题（是槽位值不是模式）
 ```
 
-- [ ] **Step 4: README 功能表**
+- [x] **Step 4: README 功能表**
 
 「外壳明暗联动」行（L26）之后加一行：
 
@@ -702,7 +702,7 @@ _Avoid_: 深色模式（与阅读主题明暗撞义）、暗色主题（是槽�
 | 跟随系统 | 外壳/主题跟随操作系统明暗（ADR 0005 双槽派生）：系统翻转自动切亮/暗主题（外观面板可指定双槽，默认亮=当前主题、暗=夜间黑），正文与外壳一体切换；默认「跟随阅读主题」模式行为不变 | 外观面板 |
 ```
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add docs/adr/0005-跟随系统外观双槽派生.md docs/adr/0004-外壳明暗联动.md GLOSSARY.md README.md
@@ -715,7 +715,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 ### Task 8: 全量回归 + 真二进制人工关卡
 
-- [ ] **Step 1: 重启 dev 服务器后全量浏览器回归**
+- [x] **Step 1: 重启 dev 服务器后全量浏览器回归**
 
 Run（dev 服务器 1420 重启后）:
 
@@ -739,7 +739,7 @@ python3 -I scripts/verify/verify_no_emoji_ui.py
 
 Expected: 全部 ALL GREEN（若有静态守卫按其 README 用法跑）。
 
-- [ ] **Step 2: cargo 侧复验**
+- [x] **Step 2: cargo 侧复验**
 
 Run: `cd src-tauri && cargo check && cargo test`
 Expected: 无警告错误、测试全过。
@@ -755,7 +755,7 @@ Expected: 无警告错误、测试全过。
 5. 系统切浅色后重启 → 恢复亮槽主题与亮壳
 6. 检查临时 HOME 下 `read4ever.json` 含 `"shellMode":"system"` 与双槽字段
 
-- [ ] **Step 4: 收尾提交（若有零星修复）**
+- [x] **Step 4: 收尾提交（若有零星修复）**
 
 ```bash
 git add <按文件名>
