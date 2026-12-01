@@ -4,12 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Read4Ever - 文本阅读器</title>
-    <!-- 外壳明暗预绘（ADR 0004）：CSS 加载前按上次外壳明暗设 data-shell，免亮主题用户启动先闪深色。
-         applyTheme 判定后写 localStorage rb-shell-mode；无缓存/解析异常按深色（深色=既有观感） -->
+    <!-- 外壳明暗预绘（ADR 0004/0005）：CSS 加载前设 data-shell 免闪色。
+         跟随系统模式（rb-shell-follow=system）以同步 matchMedia 现判系统明暗、
+         取分态缓存 rb-shell-mode-light/dark（缺失回退 rb-shell-mode）；
+         其余按上次 rb-shell-mode。无缓存按深色（深色=既有观感） -->
     <script>
       try {
-        document.documentElement.dataset.shell =
-          localStorage.getItem("rb-shell-mode") === "light" ? "light" : "dark";
+        var mode = localStorage.getItem("rb-shell-mode") === "light" ? "light" : "dark";
+        if (localStorage.getItem("rb-shell-follow") === "system") {
+          var cached = matchMedia("(prefers-color-scheme: dark)").matches
+            ? localStorage.getItem("rb-shell-mode-dark")
+            : localStorage.getItem("rb-shell-mode-light");
+          if (cached === "light" || cached === "dark") mode = cached;
+        }
+        document.documentElement.dataset.shell = mode;
       } catch (e) {
         document.documentElement.dataset.shell = "dark";
       }
@@ -300,6 +308,22 @@
         <div class="setting-group">
           <label>预设方案</label>
           <select id="theme-select"></select>
+        </div>
+        <div class="setting-group">
+          <label>外壳跟随</label>
+          <!-- ADR 0005 跟随系统：theme=外壳随主题明暗（现状）；system=系统明暗切亮/暗双槽主题 -->
+          <select id="shell-mode-select">
+            <option value="theme">跟随阅读主题</option>
+            <option value="system">跟随系统</option>
+          </select>
+        </div>
+        <div class="setting-group hidden" id="light-theme-group">
+          <label>亮色主题</label>
+          <select id="light-theme-select"></select>
+        </div>
+        <div class="setting-group hidden" id="dark-theme-group">
+          <label>暗色主题</label>
+          <select id="dark-theme-select"></select>
         </div>
         <div class="setting-group">
           <label>背景色</label>
