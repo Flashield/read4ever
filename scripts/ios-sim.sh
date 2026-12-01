@@ -25,7 +25,7 @@ SIM_TARGET=x86_64
 if [[ -n "${1:-}" ]]; then
   DEV="$1"
 else
-  MENU=$(xcrun simctl list devices available | awk '/-- iOS/{r=$3} /iPhone/{u=""; for(i=1;i<=NF;i++){s=$i; gsub(/[()]/,"",s); if (s ~ /^[A-F0-9]{8}-/){u=s; break}} n=$0; sub(/^ +/,"",n); sub(/ \(.*/,"",n); st=(index($0,"(Booted)")>0)?"（已启动）":""; if (u!="") print r, NR, u "|" r "  " n " " st}' | sort -k1,1nr -k2,2n | cut -d' ' -f3-)
+  MENU=$(xcrun simctl list devices available | awk '/-- iOS/{r=$3} /iPhone|iPad|Read4Ever/{u=""; for(i=1;i<=NF;i++){s=$i; gsub(/[()]/,"",s); if (s ~ /^[A-F0-9]{8}-/){u=s; break}} n=$0; sub(/^ +/,"",n); sub(/ *\([0-9A-F]{8}-.*$/,"",n); sub(/ \(Booted\)$/,"",n); st=(index($0,"(Booted)")>0)?"（已启动）":""; if (u!="") print r, NR, u "|" r "  " n " " st}' | sort -k1,1nr -k2,2n | cut -d' ' -f3-)
   [[ -n "$MENU" ]] || { echo "未找到可用模拟器设备（xcrun simctl list devices available 为空）"; exit 1; }
   echo "选择模拟器设备："
   i=1
