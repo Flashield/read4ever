@@ -2,7 +2,7 @@
 import { api } from "./api";
 import * as reader from "./reader";
 import * as plugins from "./plugins/registry";
-import { applyTheme, findThemeByName, normalizeFontFamily, FONT_SONG } from "./themes";
+import { applyTheme, findThemeByName, normalizeFontFamily, FONT_SONG, systemDark } from "./themes";
 import { convertDisplay, type DisplayMode } from "./simp_trad";
 import { showDropdown, initDropdown, type MenuItemDef } from "./dropdown";
 import { iconHtml } from "./icons";
@@ -175,16 +175,30 @@ function persistNow(): void {
 
 /* ========== 外观 ========== */
 
+/* 跟随系统（ADR 0005）生效主题派生：system 模式按系统明暗取对应槽。
+   「自定义」是显式精确色选择，恒生效不参与派生（否则暗态拖色会被槽值顶回）。
+   themeName 恒镜像生效主题（既有读写点零改动）。 */
+function effectiveThemeName(): string {
+  const s = state.store.settings;
+  if (s.themeName === "自定义") return s.themeName;
+  if (s.shellMode === "system") {
+    return systemDark() ? s.systemDarkTheme || "夜间黑" : s.lightThemeName || s.themeName;
+  }
+  return s.themeName;
+}
+
 export function applyAppearance(): void {
   const s = state.store.settings;
-  const t = findThemeByName(s.themeName, s.customThemes);
+  const name = effectiveThemeName();
+  if (s.themeName !== name) s.themeName = name; // 镜像生效主题（ADR 0005）
+  const t = findThemeByName(name, s.customThemes);
   if (t) {
     // 字体三要素以设置为准（用户可单独调整）
     applyTheme({ ...t, fontFamily: s.fontFamily, fontSize: s.fontSize, lineSpacing: s.lineSpacing });
-  } else if (s.themeName === "自定义") {
+  } else if (name === "自定义") {
     // 尚未保存为方案的自定义配色：沿用最近一次选择的背景/文字颜色
     applyTheme({
-      name: s.themeName,
+      name,
       bg: s.customBg || "#ffffff",
       text: s.customText || "#000000",
       fontFamily: s.fontFamily,
@@ -192,7 +206,13 @@ export function applyAppearance(): void {
       lineSpacing: s.lineSpacing,
     });
   } else {
-    applyTheme({ name: s.themeName, bg: "#ffffff", text: "#000000", fontFamily: s.fontFamily, fontSize: s.fontSize, lineSpacing: s.lineSpacing });
+    applyTheme({ name, bg: "#ffffff", text: "#000000", fontFamily: s.fontFamily, fontSize: s.fontSize, lineSpacing: s.lineSpacing });
+  }
+  // 跟随系统模式标记（ADR 0005）：预绘脚本见 "system" 即现判系统明暗取分态缓存
+  try {
+    localStorage.setItem("rb-shell-follow", s.shellMode === "system" ? "system" : "");
+  } catch {
+    /* 存储不可用时跳过 */
   }
   document.dispatchEvent(new CustomEvent("rb-theme-changed"));
 }
@@ -201,6 +221,12 @@ export function applyThemeByName(name: string): void {
   const s = state.store.settings;
   const t = findThemeByName(name, s.customThemes);
   if (!t) return;
+  // ADR 0005：跟随系统模式下手动选择同时写入当前系统态对应槽（暗态选=暗槽、亮态选=亮槽），
+  // 选择即生效；「自定义」不入槽
+  if (s.shellMode === "system") {
+    if (systemDark()) s.systemDarkTheme = name;
+    else s.lightThemeName = name;
+  }
   s.themeName = name;
   s.fontFamily = t.fontFamily;
   s.fontSize = t.fontSize;
@@ -1663,6 +1689,13 @@ export async function boot(): Promise<void> {
   state.displayMode = (s.displayMode as DisplayMode) || "auto";
 
   applyAppearance();
+
+  // 跟随系统（ADR 0005）：系统明暗翻转时按新态重派生效主题；theme 模式不动作（现状零变化）
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (state.store.settings.shellMode !== "system") return;
+    applyAppearance();
+    persist();
+  });
 
   // SMB 服务器表推给后端（会话建立/失效的依据；避免读到防抖 save_store 的旧数据）
   void api.smbPutServers(state.store.smbServers).catch(() => {});

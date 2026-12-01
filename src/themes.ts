@@ -92,6 +92,11 @@ export function isLightBg(bg: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 >= 0.5;
 }
 
+/** 系统当前是否深色外观（prefers-color-scheme；ADR 0005 跟随系统的共用判定） */
+export function systemDark(): boolean {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
 export function applyTheme(theme: Theme): void {
   const content = document.getElementById("reader-content");
   const container = document.getElementById("reader-container");
@@ -114,6 +119,8 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.shell = shell;
   try {
     localStorage.setItem("rb-shell-mode", shell);
+    // ADR 0005 跟随系统：按当前系统明暗分态缓存壳色，预绘脚本现判系统态后取用
+    localStorage.setItem(systemDark() ? "rb-shell-mode-dark" : "rb-shell-mode-light", shell);
   } catch {
     /* 存储不可用（隐私模式等）时跳过缓存，仅当次会话生效 */
   }
