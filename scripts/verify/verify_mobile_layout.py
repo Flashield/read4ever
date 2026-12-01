@@ -372,10 +372,10 @@ with sync_playwright() as p:
     page.click("#btn-fullscreen")
     # 点击后把鼠标挪到阅读区中央：滑出动画途中各栏会「路过」静止光标下，Chromium 对
     # 布局变化重发合成 mouseover → hover 通道判为顶边呼出 → show-top 粘连（桌面既有
-    # 行为，鼠标移开 300ms 自动收回；触屏 hover:none 双通道全关不受影响）。
-    # 移开 + 等收回（HIDE_DELAY 300ms + 过渡 180ms + 余量）再断言滑出终态。
+    # 行为，鼠标移开自动收回；触屏 hover:none 双通道全关不受影响）。
+    # 移开 + 等收回（HIDE_DELAY 800ms + 过渡 180ms + 余量）再断言滑出终态。
     page.mouse.move(195, 420)
-    page.wait_for_timeout(800)
+    page.wait_for_timeout(1400)
     tb = rect(page, "#tab-bar")
     check("S1 模拟刘海沉浸：标签栏全隐（滑出含安全区补偿，且非 display:none 假绿）",
           tb["y"] + tb["h"] <= 0.5 and tb["h"] > 0, str(tb))
@@ -404,7 +404,7 @@ with sync_playwright() as p:
     )
     page.click("#btn-fullscreen")
     page.mouse.move(500, 350)  # 鼠标挪离顶带：同 S1 注，等 show-top 粘连自愈再断言
-    page.wait_for_timeout(800)
+    page.wait_for_timeout(1400)
     mb = rect(page, "#menu-bar")
     tw = rect(page, "#toolbar")
     tb2 = rect(page, "#tab-bar")

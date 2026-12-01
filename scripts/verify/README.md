@@ -28,6 +28,7 @@
 | `verify_no_hardcoded_colors.py` | 外壳硬编码色值禁令守卫（2026-12-01 #25，ADR 0003「新样式不得新增硬编码色值」机器执法）：styles.css 正文（`:root` 令牌定义区外）零硬编码色——豁免仅阅读区专属块（`.find-highlight` 查找高亮 / `.reader-content::-webkit-scrollbar` 阅读区滚动条 / `mark.kw-flash`+`@keyframes kw-flash` 正文闪示，均自带配色不随外壳换肤）；`var()` 带硬编码色回退禁令（一期令牌改名后 `--ui-dim` 僵尸回退静默生效的案中案）；外壳 TS 色值扫描——`themes.ts`/`app.ts`/`mock_backend.ts` 整文件豁免（阅读主题定义/默认值/演示后端），`panels.ts` 的自定义阅读主题取色器默认值 `#ffffff`/`#000000` 字面量豁免，新 TS 文件默认受检 | `python3 -I scripts/verify/verify_no_hardcoded_colors.py`（纯静态，无需 dev 服务器） |
 
 | `verify_follow_system_theme.py` | 跟随系统外观回归（ADR 0005 双槽派生）：theme 模式系统翻转零反应、切 system 播种亮槽+暗槽即效、系统翻转切槽、手动选主题写当前态槽、双槽直改、退回 theme 停用、分态壳色缓存与模式标记。mock 存内存不测重启——真重启恢复走 `npm run tauri dev` 人工关卡（切系统深浅后重启验证主题/壳色恢复） | 同浏览器脚本：`npm run dev` 后 `uv run --with playwright python3 -I scripts/verify/verify_follow_system_theme.py` |
+| `verify_borderless_topbar_reveal.py` | 无边框/沉浸顶栏收回时序（2026-12-01 诊断「收回太快点不中播放按钮」）：碰边呼出/移开收回机制、收回延时实测 ≥750ms（HIDE_DELAY 800，旧 300ms 把瞄准中的栏收走点空 #btn-scroll）、停顿 650ms 过冲修正后仍点中播放按钮、移开必收回不许常驻、下拉悬停静止读菜单栏不收（收回定时器下拉开着自顺延防孤儿菜单）、关菜单后正常收回。注意 M3 后 Space 停播会按设计退出无边框（pauseKeepBorderless 默认 false），脚本已重进 | 同浏览器脚本：`npm run dev` 后 `python3 -I scripts/verify/verify_borderless_topbar_reveal.py` |
 
 ## 已知坑（脚本已绕开，改脚本前先读）
 

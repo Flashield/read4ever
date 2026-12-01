@@ -376,8 +376,8 @@ with sync_playwright() as p:
     check("D2 桌面 hover 呼出仍工作",
           page2.evaluate("() => document.body.classList.contains('show-top')"))
     page2.mouse.move(500, 350)  # 移开
-    page2.wait_for_timeout(800)
-    check("D3 桌面移开自动收回（HIDE_DELAY 语义未变）",
+    page2.wait_for_timeout(1400)  # HIDE_DELAY 800ms（2026-12-01 瞄准修正放宽）+ 过渡 180ms + 余量
+    check("D3 桌面移开自动收回（延时语义不变）",
           not page2.evaluate("() => document.body.classList.contains('show-top')"))
     page2.keyboard.press("Escape")
     page2.wait_for_timeout(400)

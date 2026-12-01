@@ -12,8 +12,13 @@ import { api } from "./api";
 const IMMERSIVE_CLS = "fs-immersive";
 const BORDERLESS_CLS = "borderless"; // 无边框专属样式钩子（如隐藏阅读区滚动条）
 const EDGES = ["top", "bottom", "left", "right"] as const;
-const HIDE_DELAY = 300;   // 鼠标离开后收回延时（毫秒）
-const HOLD_DELAY = 1000;  // 悬停下拉时已展示边的保持延时（毫秒）
+const HIDE_DELAY = 800;   // 鼠标离开后收回延时（毫秒）——须容得下瞄准修正：呼出后把
+                          // 光标移向工具栏按钮，过冲落回阅读区再回移是常态（人手反应
+                          // +回移 400~700ms），300ms 会把正在瞄准的栏收走、点空播放
+                          // 按钮（2026-12-01 诊断：实测收回 303ms，停顿 650ms 即点空）
+const HOLD_DELAY = 1600;  // 悬停下拉时已展示边的保持延时（毫秒）；定时器到期时下拉
+                          // 仍开着会自顺延（见 scheduleHide/holdEdge），此值只是菜单
+                          // 关闭后的收尾余量
 const TOUCH_HIDE_DELAY = 2500; // 触屏轻点呼出后的自动收回延时（无 mouseout 可依，放宽到可从容点选）
 
 type Edge = (typeof EDGES)[number];
@@ -22,6 +27,8 @@ const hideTimers: Partial<Record<Edge, number>> = {};
 
 /* 下拉/子菜单选择器（固定/任意定位，不在 EDGE_SELECTORS 顶边命中内） */
 const DROPDOWN_SEL = ".dropdown, .dropdown-sub";
+/* 开着的下拉（排除 index.html 常驻的 hidden 容器——query 到它＝误判菜单开着） */
+const DROPDOWN_OPEN_SEL = ".dropdown:not(.hidden), .dropdown-sub:not(.hidden)";
 
 /* 每条边的呼出命中集合：热区 + 该边吸附的界面元素 */
 const EDGE_SELECTORS: Record<Edge, string> = {
@@ -56,13 +63,27 @@ function showEdge(edge: Edge): void {
 
 function scheduleHide(edge: Edge): void {
   window.clearTimeout(hideTimers[edge]);
-  hideTimers[edge] = window.setTimeout(() => clearEdge(edge), HIDE_DELAY);
+  hideTimers[edge] = window.setTimeout(function tick() {
+    // 下拉还开着则顺延：菜单开着不许收走锚点栏（否则菜单成孤儿悬浮——静止读
+    // 菜单无事件可保活，2026-12-01 诊断实证 1.6s 收走）；关了下一轮即清
+    if (document.querySelector(DROPDOWN_OPEN_SEL)) {
+      hideTimers[edge] = window.setTimeout(tick, HIDE_DELAY);
+      return;
+    }
+    clearEdge(edge);
+  }, HIDE_DELAY);
 }
 
-/** 悬停下拉时保持已展示边（不清，仅续延时） */
+/** 悬停下拉时保持已展示边（不清，仅续延时）；同样下拉开着则顺延 */
 function holdEdge(edge: Edge): void {
   window.clearTimeout(hideTimers[edge]);
-  hideTimers[edge] = window.setTimeout(() => clearEdge(edge), HOLD_DELAY);
+  hideTimers[edge] = window.setTimeout(function tick() {
+    if (document.querySelector(DROPDOWN_OPEN_SEL)) {
+      hideTimers[edge] = window.setTimeout(tick, HOLD_DELAY);
+      return;
+    }
+    clearEdge(edge);
+  }, HOLD_DELAY);
 }
 
 function edgeOf(t: HTMLElement | null): Edge | null {
@@ -325,21 +346,27 @@ export function initFullscreen(): void {
     hideTimers[edge] = window.setTimeout(() => clearEdge(edge), TOUCH_HIDE_DELAY);
   });
 
-  // 碰边呼出 / 离开延时收回：mouseover 冒泡 + closest 命中集合；
-  // mouseout 用 relatedTarget 判重，仍在同边集合内不动作；
+  // 碰边呼出 / 离开延时收回：呼出走 mousemove（原因见下），收回走 mouseout
+  // 冒泡 + closest 命中集合，relatedTarget 判重仍在同边集合内不动作；
   // 下拉可锚定在屏幕任意位置，悬停其中保持已展示边，不新增。
   // 触屏（hover: none）整段沉默：呼出走上方 pointerdown 通道，
-  // 且 hover 的 showEdge 只清不设定时器，会吞掉触屏通道的自动收回
+  // 且 hover 的 showEdge 只清不设定时器，会吞掉触屏通道的自动收回。
+  // 碰边呼出：挂 mousemove 而非 mouseover——Chromium 会在布局变化时给没动过的
+  // 光标重发合成 mouseover（滑出动画扫过停靠在条带区的光标即「收走→合成 mouseover
+  // 再呼出→再收走」永久自激振荡，2026-12-01 X4 诊断实证：周期≈HIDE_DELAY 无限拍），
+  // 而 mousemove 只在真实输入时触发。条内移动持续 showEdge（只清不设定时器）。
+  document.addEventListener("mousemove", (e) => {
+    if (!isImmersive()) return;
+    if (window.matchMedia("(hover: none)").matches) return;
+    const edge = edgeOf(e.target as HTMLElement);
+    if (edge) showEdge(edge);
+  });
   document.addEventListener("mouseover", (e) => {
     if (!isImmersive()) return;
     if (window.matchMedia("(hover: none)").matches) return;
     const t = e.target as HTMLElement;
-    const edge = edgeOf(t);
-    if (edge) {
-      showEdge(edge);
-      return;
-    }
-    // 下拉悬停：保持已展示边，用较长的 HOLD 延时防止 stationary 阅读菜单时锚点栏收回
+    // 下拉悬停：保持已展示边（呼出走上方 mousemove），用较长的 HOLD 延时
+    // 防止 stationary 阅读菜单时锚点栏收回
     if (t.closest(DROPDOWN_SEL)) {
       EDGES.forEach((eg) => {
         if (document.body.classList.contains("show-" + eg)) holdEdge(eg);
