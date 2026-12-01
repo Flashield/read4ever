@@ -109,13 +109,13 @@ with sync_playwright() as p:
     page.evaluate("() => { document.getElementById('reader-content').scrollTop = 0; }")
     st0 = page.evaluate("() => document.getElementById('reader-content').scrollTop")
     page.evaluate("() => import('/src/reader.ts').then((r) => r.pageDown())")
-    page.wait_for_timeout(100)
+    page.wait_for_timeout(400)  # 翻页已补间化（#26）：等 280ms 补间走完再断言终位
     st1 = page.evaluate("() => document.getElementById('reader-content').scrollTop")
     expect1 = m["clientH"] - m["padTop"] - m["padBottom"]
     check("D6 页模式步进 = 视口 − 上下边距（不漏行）", approx(st1, expect1, 1.5),
           f"scrollTop {st0}→{st1} 期望 {expect1}")
     page.evaluate("() => import('/src/reader.ts').then((r) => r.pageDown())")
-    page.wait_for_timeout(100)
+    page.wait_for_timeout(400)
     st2 = page.evaluate("() => document.getElementById('reader-content').scrollTop")
     max_scroll = m["scrollH"] - m["clientH"]
     expect2 = min(max_scroll, 2 * expect1)
@@ -131,7 +131,7 @@ with sync_playwright() as p:
           f"maxWidth={md['maxWidth']}")
     page.evaluate("() => { const e = document.getElementById('reader-content'); e.scrollLeft = 0; }")
     page.evaluate("() => import('/src/reader.ts').then((r) => r.pageDown())")
-    page.wait_for_timeout(100)
+    page.wait_for_timeout(400)
     sl1 = page.evaluate("() => document.getElementById('reader-content').scrollLeft")
     expect_sl = md["clientW"] - md["padLeft"] - md["padRight"] + md["gap"]
     check("D9 双页列步进 = 视口 − 左右边距 + 列距（不错位）", approx(sl1, expect_sl, 1.5),
@@ -156,3 +156,5 @@ with sync_playwright() as p:
 failed = [r for r in results if not r[1]]
 print(f"\n{len(results) - len(failed)}/{len(results)} PASS")
 sys.exit(1 if failed else 0)
+
+# 注：翻页断言等待 400ms 是 #26 补间化后的适配（280ms 补间走完再取终位）。

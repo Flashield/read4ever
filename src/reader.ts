@@ -1,6 +1,7 @@
 /* 阅读区：内容渲染、连续滚屏引擎、页模式翻页、双页模式 */
 import { holdAwake } from "./keepawake";
 import { isMobile } from "./platform";
+import { coast, easeOutCubic, motionOK, RAMP_MS } from "./scroll_ease";
 
 export type ScrollMode = "continuous" | "page";
 
@@ -23,6 +24,9 @@ let rafId = 0;
 let lastTs = 0;
 let pageTimer = 0;
 let cursorTimer = 0;
+let flipRaf = 0; // 翻页补间在途 rAF（#26）
+let cancelCoast: () => void = () => {}; // 人手停止滑行的取消柄（#26）
+let rampT0 = 0; // 起步包络起点（0=满速直起；#26）
 
 const el = () => document.getElementById("reader-content") as HTMLElement;
 
@@ -62,6 +66,8 @@ function onMouseMove(): void {
 export function setContent(text: string): void {
   // 裸文本渲染是刻意架构（#22 裁决）：段间空行/段首缩进依赖源文本，「重新排版」（F5）
   // 是既有解法；勿轻率 <p> 化——查找高亮/双页分栏/选区/触屏手势全依赖此模型
+  cancelFlipTween(); // 换内容弃在途动效（#26）
+  cancelCoast();
   const e = el();
   e.textContent = text;
   e.scrollTop = 0;
@@ -69,6 +75,8 @@ export function setContent(text: string): void {
 }
 
 export function setContentHTML(html: string): void {
+  cancelFlipTween();
+  cancelCoast();
   const e = el();
   e.innerHTML = html;
 }
@@ -90,6 +98,8 @@ export function getRatio(): number {
 }
 
 export function setRatio(r: number): void {
+  cancelFlipTween(); // 跳转/恢复弃在途动效（#26）
+  cancelCoast();
   const e = el();
   r = Math.min(1, Math.max(0, r));
   if (dual) e.scrollLeft = r * (e.scrollWidth - e.clientWidth);
@@ -111,6 +121,8 @@ function captureAnchor(): void {
 }
 
 function onResize(): void {
+  cancelFlipTween(); // 翻页补间目标位基于旧几何，随重排即弃（#26）
+  cancelCoast();
   const e = el();
   const max = dual ? e.scrollWidth - e.clientWidth : e.scrollHeight - e.clientHeight;
   if (max <= 0) return;
@@ -145,27 +157,77 @@ function dualStep(e: HTMLElement): number {
   return Math.max(1, e.clientWidth - padX + gap);
 }
 
+/* 翻页补间（#26）：280ms ease-out cubic——scroll-behavior:smooth 不可用（引擎逐帧写
+   scrollTop 会被排队延迟，卡死滚屏）；目标位钳在可滚动范围（末页与旧瞬跳同落点）；
+   连点从现位重定目标；reduced-motion 直跳。页模式间隔（≥1s）远长于补间无重叠，
+   onProgress 移到补间终帧（进度保存口径不变） */
+const FLIP_MS = 280; // 与 --dur-slow 同值（JS 读不到 var()，改令牌时两处同步）
+
+function cancelFlipTween(): void {
+  if (flipRaf) {
+    cancelAnimationFrame(flipRaf);
+    flipRaf = 0;
+  }
+}
+
+function tweenScroll(axis: "top" | "left", delta: number): void {
+  const e = el();
+  const from = axis === "top" ? e.scrollTop : e.scrollLeft;
+  const max =
+    axis === "top" ? e.scrollHeight - e.clientHeight : e.scrollWidth - e.clientWidth;
+  const to = Math.min(max, Math.max(0, from + delta));
+  cancelFlipTween();
+  if (!motionOK() || to === from) {
+    if (axis === "top") e.scrollTop = to;
+    else e.scrollLeft = to;
+    hooks.onProgress();
+    return;
+  }
+  const t0 = performance.now();
+  const step = (ts: number): void => {
+    const t = Math.min(1, (ts - t0) / FLIP_MS);
+    const pos = from + (to - from) * easeOutCubic(t);
+    if (axis === "top") e.scrollTop = pos;
+    else e.scrollLeft = pos;
+    if (t < 1) flipRaf = requestAnimationFrame(step);
+    else {
+      flipRaf = 0;
+      hooks.onProgress();
+    }
+  };
+  flipRaf = requestAnimationFrame(step);
+}
+
 export function pageDown(): void {
   const e = el();
-  if (dual) e.scrollLeft += dualStep(e);
-  else e.scrollTop += pageStep();
-  hooks.onProgress();
+  if (dual) tweenScroll("left", dualStep(e));
+  else tweenScroll("top", pageStep());
 }
 
 export function pageUp(): void {
   const e = el();
-  if (dual) e.scrollLeft -= dualStep(e);
-  else e.scrollTop -= pageStep();
-  hooks.onProgress();
+  if (dual) tweenScroll("left", -dualStep(e));
+  else tweenScroll("top", -pageStep());
 }
 
 /* ========== 滚屏引擎 ========== */
+
+/* 起步包络系数（0→1，ease-out cubic 渐进；reduced-motion 恒 1 直起） */
+function rampValue(now: number): number {
+  if (!rampT0 || !motionOK()) return 1;
+  const t = (now - rampT0) / RAMP_MS;
+  if (t >= 1) {
+    rampT0 = 0;
+    return 1;
+  }
+  return easeOutCubic(t);
+}
 
 function loop(ts: number): void {
   if (!scrolling || mode !== "continuous") return;
   const dt = Math.min(100, ts - lastTs);
   lastTs = ts;
-  const px = (speed * dt) / 1000;
+  const px = (speed * rampValue(ts) * dt) / 1000;
   const e = el();
   if (dual) e.scrollLeft += px;
   else e.scrollTop += px;
@@ -181,6 +243,8 @@ function loop(ts: number): void {
 function startScroll(): void {
   if (scrolling) return;
   scrolling = true;
+  cancelCoast(); // 快速再启掐掉滑行（#26）
+  rampT0 = motionOK() ? performance.now() : 0; // 渐进起步（#26）
   holdAwake("reading", true); // 滚屏/页模式定时翻页期间保持屏幕常亮
   el().classList.add("scroll-hidden");
   if (mode === "continuous") {
@@ -201,8 +265,11 @@ function startScroll(): void {
 }
 
 export function stopScroll(): void {
+  cancelFlipTween(); // 翻页补间随停即弃（#26）
+  cancelCoast(); // 挂起/导航立即定格，滑行不留尾（#26）
   if (!scrolling) return;
   scrolling = false;
+  rampT0 = 0;
   holdAwake("reading", false);
   cancelAnimationFrame(rafId);
   window.clearInterval(pageTimer);
@@ -210,8 +277,26 @@ export function stopScroll(): void {
 }
 
 export function toggleScroll(): boolean {
-  if (scrolling) stopScroll();
-  else startScroll();
+  if (scrolling) {
+    // 人手停止（#26）：状态即停（按钮/常亮/状态栏立即正确），视觉滑行减速 300ms——
+    // 「缓出只给人手停止」；触屏挂起与导航走 stopScroll 立即停，任何再启掐掉滑行
+    const v0 = speed * rampValue(performance.now());
+    stopScroll();
+    const e = el();
+    cancelCoast = coast(
+      (px) => {
+        if (dual) e.scrollLeft += px;
+        else e.scrollTop += px;
+      },
+      v0,
+      () => {
+        cancelCoast = () => {};
+        hooks.onProgress();
+      }
+    );
+    return false;
+  }
+  startScroll();
   return scrolling;
 }
 
@@ -264,6 +349,8 @@ export function setPageInterval(sec: number): void {
 /* ========== 双页模式 ========== */
 
 export function setDual(b: boolean): void {
+  cancelFlipTween(); // 轴切换弃在途动效（#26）
+  cancelCoast();
   dual = b;
   const e = el();
   e.classList.toggle("dual-page", b);

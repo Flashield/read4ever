@@ -481,6 +481,9 @@ body {
   overflow: hidden;
   position: relative;
   background: var(--reader-bg);
+  /* 主题切换渐变（#26）：时长/缓动取动效令牌（与外壳动效包同源）；只过渡
+     background/color——margin 过渡禁令（与 var() 联动卡起点）不触碰 */
+  transition: background-color var(--dur-slow) var(--ease-swift);
 }
 
 .reader-content {
@@ -498,6 +501,10 @@ body {
   padding: 1.667em 2.222em;
   background: var(--reader-bg);
   color: var(--reader-text);
+  /* 主题切换渐变（#26）：applyTheme 内联直写 bg/color 经 280ms 交叉渐隐，
+     子元素经继承自动跟随插值；reduced-motion 由文件末尾全局杀归零 */
+  transition: background-color var(--dur-slow) var(--ease-swift),
+    color var(--dur-slow) var(--ease-swift);
   font-family: SimSun, serif;
   font-size: 18px;
   line-height: 1.8;
