@@ -58,10 +58,9 @@ pub fn run() {
         .manage(sysopen::SysOpen::with_pending(startup));
     builder
         .setup(|app| {
+            // 预置插件安装：前端就绪前落盘，首帧 canOpenFile 即正确（ADR 0006）
+            plugin_pkg::preinstall_builtin_plugins(app.handle());
             // iOS 无托盘，setup 空过（主窗口 frame 矫正在 run 事件 Ready 里做，见 fix_ios_window_frame）
-            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            let _ = app;
-            // 系统托盘（桌面三平台专属）
             #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             {
                 let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;

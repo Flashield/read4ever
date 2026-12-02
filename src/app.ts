@@ -1686,6 +1686,33 @@ export function showMessage(title: string, text: string): void {
   document.body.appendChild(m);
 }
 
+/** 确认对话框：确定返回 true，取消/关闭返回 false（浏览器 mock 与 Tauri 同形） */
+export function showConfirm(title: string, text: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `
+      <div class="modal-content">
+        <div class="modal-header"><span></span><button>${iconHtml("i-x")}</button></div>
+        <div class="modal-body" style="padding:16px;font-size:13px;line-height:1.7;white-space:pre-wrap;max-height:60vh;overflow:auto"></div>
+        <div class="modal-footer"><button class="msg-cancel">取消</button><button class="msg-ok">确定</button></div>
+      </div>`;
+    (m.querySelector(".modal-header span") as HTMLElement).textContent = title;
+    (m.querySelector(".modal-body") as HTMLElement).textContent = text;
+    const done = (ok: boolean) => {
+      m.remove();
+      resolve(ok);
+    };
+    m.querySelector(".modal-header button")?.addEventListener("click", () => done(false));
+    m.querySelector(".msg-ok")?.addEventListener("click", () => done(true));
+    m.querySelector(".msg-cancel")?.addEventListener("click", () => done(false));
+    m.addEventListener("mousedown", (e) => {
+      if (e.target === m) done(false);
+    });
+    document.body.appendChild(m);
+  });
+}
+
 /* ========== 启动 ========== */
 
 export async function boot(): Promise<void> {

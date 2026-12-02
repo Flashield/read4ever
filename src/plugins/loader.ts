@@ -94,7 +94,18 @@ async function installPluginDialog(): Promise<void> {
   }
 }
 
+/** 预置插件 id（随 app 分发、卸载记墓碑不自动恢复，ADR 0006）。
+ *  与 plugin_pkg.rs 的 BUILTIN_PLUGINS 同表，仅供卸载确认提示。 */
+const BUILTIN_IDS = new Set(["epub-viewer", "markdown-viewer", "pdf-viewer"]);
+
 export async function uninstallPlugin(id: string): Promise<void> {
+  if (BUILTIN_IDS.has(id)) {
+    const ok = await app.showConfirm(
+      "卸载预置插件",
+      "预置插件卸载后不会随启动或升级自动恢复（重新手动安装可解除）。确定卸载？",
+    );
+    if (!ok) return;
+  }
   try {
     await api.uninstallPlugin(id);
     app.toast("已卸载插件（目录移入回收站）");

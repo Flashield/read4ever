@@ -1,5 +1,6 @@
 /* 外部插件包（.rbplugin = zip）：Rust 侧只做"基础能力"——
-   安装（解包到应用数据目录 plugins/<id>/）、列举、读取包内文件、卸载（回收站）。
+   安装（解包到应用数据目录 plugins/<id>/）、列举、读取包内文件、卸载（回收站）、
+   预置插件启动安装（内嵌字节 → 临时包 → 复用安装管线，ADR 0006）。
    插件本身是前端 TS 单文件 ESM，由前端 loader 动态加载执行；
    本模块不执行任何插件代码，全部输入（条目名/id/文件名）都做穿越校验。 */
 use serde::{Deserialize, Serialize};
@@ -158,7 +159,8 @@ pub async fn install_plugin(app: &AppHandle, zip_path: &str) -> Result<PluginPkg
     if !entries.iter().any(|e| e == &m.entry) {
         return Err(format!("包内缺少入口文件 {}", m.entry));
     }
-    let target = plugins_dir(app)?.join(&m.id);
+    let base = plugins_dir(app)?;
+    let target = base.join(&m.id);
     if target.exists() {
         fs::remove_dir_all(&target).map_err(|e| format!("移除旧版本失败: {}", e))?;
     }
@@ -176,6 +178,8 @@ pub async fn install_plugin(app: &AppHandle, zip_path: &str) -> Result<PluginPkg
         let bytes = crate::zipfile::read_zip_entry_raw(zip_path, e).await?;
         fs::write(&dest, &bytes).map_err(|err| format!("写出文件失败: {}", err))?;
     }
+    // 安装成功即清墓碑：用户重装意愿优先于「卸载后不自动恢复」（ADR 0006）
+    let _ = fs::remove_file(tombstone_path(&base, &m.id));
     let mut installed = m;
     installed.dir = target.to_string_lossy().to_string();
     Ok(installed)
@@ -187,14 +191,23 @@ pub fn uninstall_plugin(app: &AppHandle, id: &str) -> Result<(), String> {
     if !valid_id(id) {
         return Err(format!("插件 id 不合法: {}", id));
     }
-    let target = plugins_dir(app)?.join(id);
+    let base = plugins_dir(app)?;
+    let target = base.join(id);
     if !target.is_dir() {
         return Err(format!("未安装插件: {}", id));
     }
+    // 预置插件先读版本（删后即不可得）：卸载落墓碑，启动预装从此不再自动恢复（ADR 0006）
+    let tomb_ver = BUILTIN_PLUGINS
+        .iter()
+        .any(|(bid, _, _)| *bid == id)
+        .then(|| read_pkg(&target).map(|m| m.version).unwrap_or_default());
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     trash::delete(&target).or_else(|_| fs::remove_dir_all(&target)).map_err(|e| format!("卸载失败: {}", e))?;
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     fs::remove_dir_all(&target).map_err(|e| format!("卸载失败: {}", e))?;
+    if let Some(ver) = tomb_ver {
+        let _ = fs::write(tombstone_path(&base, id), ver);
+    }
     Ok(())
 }
 
@@ -212,4 +225,128 @@ pub fn read_plugin_file(app: &AppHandle, id: &str, name: &str) -> Result<Vec<u8>
         return Err(format!("路径越界: {}", name));
     }
     fs::read(&canon).map_err(|e| format!("读取失败: {}", e))
+}
+
+/* ========== 预置插件（随 app 分发的外部插件包，ADR 0006） ========== */
+
+/// 预置插件清单：(id, 版本常量, 内嵌 .rbplugin)。
+/// 版本常量仅供启动首查免写临时包，安装决策以包内真实 manifest 二次校验为准——
+/// 常量过期只多写一次临时包，不影响正确性。包路径在 build.rs 声明 rerun-if-changed。
+const BUILTIN_PLUGINS: &[(&str, &str, &[u8])] = &[
+    (
+        "epub-viewer",
+        "1.1.0",
+        include_bytes!("../../plugins-dev/epub-viewer/dist/epub-viewer.rbplugin"),
+    ),
+    (
+        "markdown-viewer",
+        "1.1.0",
+        include_bytes!("../../plugins-dev/markdown-viewer/dist/markdown-viewer.rbplugin"),
+    ),
+    (
+        "pdf-viewer",
+        "0.4.0",
+        include_bytes!("../../plugins-dev/pdf-viewer/dist/pdf-viewer.rbplugin"),
+    ),
+];
+
+/// 墓碑标记：卸载预置插件后落在 plugins/ 下的文件（内容=卸载时版本，仅诊断用）。
+/// 独立于 read4ever.json——配置损坏整体重置时墓碑不丢、插件不会悄悄复活。
+fn tombstone_path(base: &Path, id: &str) -> PathBuf {
+    base.join(format!("{}.tombstone", id))
+}
+
+/// 版本号比较：按 "." 分段逐段比数字（缺段补 0、非数字段按 0），"0.4" == "0.4.0"
+fn cmp_version(a: &str, b: &str) -> std::cmp::Ordering {
+    let seg = |s: &str| -> Vec<u64> {
+        s.split('.').map(|p| p.trim().parse::<u64>().unwrap_or(0)).collect()
+    };
+    let (va, vb) = (seg(a), seg(b));
+    for i in 0..va.len().max(vb.len()) {
+        let (x, y) = (va.get(i).copied().unwrap_or(0), vb.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x.cmp(&y);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// 预装决策（纯函数，宿主可测）：墓碑存在 → 永不恢复；
+/// 未装/目录损坏（installed=None）/已装版本更旧 → 安装；已装 ≥ 预置 → 不动（保护用户手装的新版）。
+fn needs_preinstall(tombstoned: bool, installed: Option<&str>, bundled: &str) -> bool {
+    !tombstoned && installed.map_or(true, |v| cmp_version(v, bundled) == std::cmp::Ordering::Less)
+}
+
+/// 启动预装（lib.rs setup 调用，前端就绪前落盘，首帧 canOpenFile 即正确）。
+/// 幂等；单个失败只记 stderr，不阻断启动与其余插件。
+pub fn preinstall_builtin_plugins(app: &AppHandle) {
+    let base = match plugins_dir(app) {
+        Ok(b) => b,
+        Err(_) => return,
+    };
+    for (id, version, bytes) in BUILTIN_PLUGINS {
+        if tombstone_path(&base, id).exists() {
+            continue; // 用户卸载过：永不自动恢复（ADR 0006）
+        }
+        let installed = read_pkg(&base.join(id)).map(|m| m.version);
+        if !needs_preinstall(false, installed.as_deref(), version) {
+            continue; // 已装同版/更新版
+        }
+        if let Err(e) = preinstall_one(app, bytes, installed.as_deref()) {
+            eprintln!("预置插件 {} 安装失败: {}", id, e);
+        }
+    }
+}
+
+/// 单包预装：内嵌字节 → 临时 .rbplugin → 复用既有 install 管线（zipfile 宽容解析零改动）。
+/// 写临时包后以包内真实 manifest 版本二次确认（版本常量可能过期），无需装则静默放弃。
+fn preinstall_one(app: &AppHandle, bytes: &[u8], installed: Option<&str>) -> Result<(), String> {
+    let tmp = std::env::temp_dir().join(format!(
+        "read4ever-preinstall-{}.rbplugin",
+        std::process::id()
+    ));
+    fs::write(&tmp, bytes).map_err(|e| format!("写出临时包失败: {}", e))?;
+    let tmp_str = tmp.to_string_lossy().to_string();
+    let r = (|| -> Result<(), String> {
+        let raw = tauri::async_runtime::block_on(crate::zipfile::read_zip_entry_raw(&tmp_str, "manifest.json"))?;
+        let m = parse_manifest(&String::from_utf8_lossy(&raw))?;
+        if !needs_preinstall(false, installed, &m.version) {
+            return Ok(()); // 版本常量过期误报：实际已装同版/更新版，不动
+        }
+        tauri::async_runtime::block_on(install_plugin(app, &tmp_str))?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&tmp);
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cmp_version;
+    use super::needs_preinstall;
+
+    #[test]
+    fn 版本比较() {
+        use std::cmp::Ordering::*;
+        assert_eq!(cmp_version("0.4.0", "0.4.0"), Equal);
+        assert_eq!(cmp_version("0.3.9", "0.4.0"), Less);
+        assert_eq!(cmp_version("0.4", "0.4.1"), Less);
+        assert_eq!(cmp_version("0.4", "0.4.0"), Equal); // 缺段补 0
+        assert_eq!(cmp_version("1.0", "0.9.9"), Greater);
+        assert_eq!(cmp_version("0.4.10", "0.4.9"), Greater); // 数字段整体比较
+        assert_eq!(cmp_version("0.4.a", "0.4.0"), Equal); // 非数字段按 0
+    }
+
+    #[test]
+    fn 预装决策() {
+        // 墓碑：永不
+        assert!(!needs_preinstall(true, None, "0.4.0"));
+        assert!(!needs_preinstall(true, Some("0.1.0"), "0.4.0"));
+        // 未装/损坏：装
+        assert!(needs_preinstall(false, None, "0.4.0"));
+        // 旧版升级、同版不动、新版保护
+        assert!(needs_preinstall(false, Some("0.3.0"), "0.4.0"));
+        assert!(!needs_preinstall(false, Some("0.4.0"), "0.4.0"));
+        assert!(!needs_preinstall(false, Some("0.5.0"), "0.4.0"));
+    }
 }
