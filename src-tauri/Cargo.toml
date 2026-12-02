@@ -1,6 +1,8 @@
 [package]
 name = "Read4Ever"
-version = "26.12.2"
+# 应用版本唯一真源：tauri.conf.json 的 "version"（tauri-codegen/tauri-build/bundler 均优先读它；
+# 运行时与构建产物零消费此处）。Cargo 强制要求本字段存在，恒为占位，勿跟版。
+version = "0.1.0"
 description = "My Reading Apps"
 authors = ["Flashield"]
 edition = "2024"

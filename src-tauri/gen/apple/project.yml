@@ -63,8 +63,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 26.11.24
-        CFBundleVersion: "26.11.24"
+        CFBundleShortVersionString: 26.12.2
+        CFBundleVersion: "26.12.2"
         # 票 19：文件 App 可见书库（UIFileSharingEnabled）+ App Store 出口合规
         UIFileSharingEnabled: true
         ITSAppUsesNonExemptEncryption: false

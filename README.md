@@ -106,6 +106,8 @@ uv run --with pillow -- python3 -I scripts/verify/verify_icon.py   # 第 7 项�
 
 ## 构建
 
+**版本唯一真源**：`src-tauri/tauri.conf.json` 的 `version`——关于弹窗、Windows exe 属性、打包产物命名与 iOS 工程都读它（iOS 两处硬编码由 `scripts/sync-version.mjs` 在 tauri dev/build 前自动派生，可手动跑）。`package.json` 与 `Cargo.toml` 的 version 是静态占位（0.1.0）永不跟版，改版本只动 conf 一处；semver 拒绝先导零——个位日期写 `26.12.2` 不写 `26.12.02`。
+
 ```bash
 # 桌面端 构建
 npm run tauri build

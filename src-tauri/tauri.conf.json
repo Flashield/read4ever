@@ -4,9 +4,9 @@
   "version": "26.12.2",
   "identifier": "com.zhuangbin.read4ever",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "node scripts/sync-version.mjs && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node scripts/sync-version.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
