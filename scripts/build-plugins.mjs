@@ -30,7 +30,7 @@ const LIB_BANNERS = {
   },
 };
 
-/* PDF 插件把 pdf.js worker 以文本内联进产物（运行时 blob 自启动，见 plugins-dev/pdf/src/main.ts）。
+/* PDF 插件把 pdf.js worker 以文本内联进产物（运行时 blob 自启动，见 plugins-dev/pdf-viewer/src/main.ts）。
    esbuild 无 query-loader 机制：打包前把 worker 源码复制为 .txt，配合下方 loader: { ".txt": "text" }
    以字符串导入；副本落在 dist/（gitignore），不进版本控制。 */
 function preparePdfWorkerText(out) {
@@ -51,7 +51,7 @@ function preparePdfWorkerText(out) {
    宿主与 worker 两个上下文永远同一份垫片实现，不再手工保持同步。 */
 async function preparePdfShims(out) {
   const res = await build({
-    entryPoints: [join(devDir, "pdf", "src", "shims.ts")],
+    entryPoints: [join(devDir, "pdf-viewer", "src", "shims.ts")],
     bundle: true,
     format: "iife",
     target: "es2022",
@@ -81,11 +81,11 @@ for (const name of readdirSync(devDir)) {
   if (!readdirSync(dir).includes("manifest.json")) continue; // 非插件目录（tsconfig 等）
   const out = join(dir, "dist");
   mkdirSync(out, { recursive: true });
-  if (name === "pdf") {
+  if (name === "pdf-viewer") {
     preparePdfWorkerText(out);
     await preparePdfShims(out);
     const cmapCount = preparePdfCmaps(out);
-    console.log(`[plugins] pdf：内联中文 CMaps ${cmapCount} 个`);
+    console.log(`[plugins] ${name}：内联中文 CMaps ${cmapCount} 个`);
   }
   await build({
     entryPoints: [join(dir, "src/main.ts")],

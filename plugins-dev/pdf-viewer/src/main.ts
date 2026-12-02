@@ -20,7 +20,7 @@ import { parsePosMap, upsertPos, POS_DEBOUNCE_MS, type PdfSavedPos } from "./pos
 export { parsePosMap, upsertPos, POS_LIMIT, POS_DEBOUNCE_MS } from "./positions";
 export type { PdfSavedPos, PosMap } from "./positions";
 
-const PID = "pdf";
+const PID = "pdf-viewer";
 
 /* 页渲染态（states 取值）：空占位 / 已排队 / 渲染中 / 完成 */
 const PG_EMPTY = 0;

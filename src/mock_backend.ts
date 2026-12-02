@@ -433,7 +433,7 @@ export default {
 const DEV_PLUGINS = [
   { id: "markdown-viewer", name: "Markdown 查看", version: "1.1.0", description: "渲染 Markdown 为富文本阅读视图（跟随阅读主题、大纲面板、自动滚屏）", extensions: [".md", ".markdown", ".mdown"] },
   { id: "epub-viewer", name: "EPUB 查看", version: "1.1.0", description: "EPUB 阅读：目录导航、进度记忆、跟随主题/书籍样式双模式、自动滚屏跨章续滚", extensions: [".epub"] },
-  { id: "pdf", name: "PDF 阅读器", version: "0.4.0", description: "PDF 阅读：pdf.js 连续滚屏渲染、适宽显示、页码跳转与翻页键、缩放（+/−/适宽/100%/Ctrl 滚轮）、注记静态渲染（印章/签名/表单外观可见不可交互）、大文件 Range 流式加载（探针失败自动回退整读，256MB/1GB 分级防线），速度键与 Space 经宿主滚屏引擎可用", extensions: [".pdf"] },
+  { id: "pdf-viewer", name: "PDF 阅读器", version: "0.4.0", description: "PDF 阅读：pdf.js 连续滚屏渲染、适宽显示、页码跳转与翻页键、缩放（+/−/适宽/100%/Ctrl 滚轮）、注记静态渲染（印章/签名/表单外观可见不可交互）、大文件 Range 流式加载（探针失败自动回退整读，256MB/1GB 分级防线），速度键与 Space 经宿主滚屏引擎可用", extensions: [".pdf"] },
 ];
 const devMainJs = new Map<string, string>();
 const devPluginsReady = (async () => {
@@ -816,7 +816,7 @@ window.__TAURI_INTERNALS__ = {
         // 浏览器验证缝：PDF 插件进度落盘的外部可观察信号——与上一次持久化的存档串比较
         //（mock 的 invoke 收到的是活对象引用，改前/改后同源比较恒相等，故记最近持久化值）
         const cur = (args.data as { settings?: { pluginSettings?: Record<string, Record<string, string>> } })
-          .settings?.pluginSettings?.pdf?.positions;
+          .settings?.pluginSettings?.["pdf-viewer"]?.positions;
         Object.assign(storeData, args.data);
         // 浏览器验证缝：最近一次持久化的根文件夹列表与「最近添加的根」（多根文件夹栏验收用）
         const wRoots = window as unknown as { __RB_FOLDER_ROOTS__?: string[]; __RB_FOLDER_LAST__?: string };

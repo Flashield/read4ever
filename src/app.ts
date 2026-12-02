@@ -110,6 +110,18 @@ function mergeDefaults(data: StoreData): StoreData {
   if (!merged.settings.folderRoots.length && merged.settings.lastFolderPath) {
     merged.settings.folderRoots = [merged.settings.lastFolderPath];
   }
+  // 插件 id 迁移：pdf → pdf-viewer（与 epub-viewer 命名齐整）。续读进度（pluginSettings）
+  // 与显式禁用状态（plugins）都按 id 键存储，不迁则更新后静默丢进度。新键已有值说明
+  // 新旧插件曾并存（各自写过），保新弃旧；迁移后旧键清掉，防永远背着两份数据
+  const ps = merged.settings.pluginSettings;
+  if (ps?.pdf && !ps["pdf-viewer"]) ps["pdf-viewer"] = ps.pdf;
+  if (ps?.pdf) delete ps.pdf;
+  if (merged.settings.plugins?.pdf !== undefined) {
+    if (merged.settings.plugins["pdf-viewer"] === undefined) {
+      merged.settings.plugins["pdf-viewer"] = merged.settings.plugins.pdf;
+    }
+    delete merged.settings.plugins.pdf;
+  }
   merged.settings.customThemes = (merged.settings.customThemes || []).map((t) => ({
     ...t,
     fontFamily: normalizeFontFamily(t.fontFamily),
