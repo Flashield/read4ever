@@ -155,6 +155,55 @@ def make_demo_pdf(pages: int) -> bytes:
     return bytes(out)
 
 
+def make_demo_epub() -> bytes:
+    """自造长章 EPUB（stored zip，无压缩——epub 插件解析器宽容但 mimetype 须首条）。
+    单章 300 段保证在手机视口内可滚（mock 演示书首章不足一屏会让点按播放秒停假红）。"""
+    import io
+    import zipfile
+
+    para = "这一段正文文字用于把章节撑到足够长，触屏点按播放需要可滚动的页面才能展现效果。"
+    ch1 = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head>'
+        "<body><h2>第一章 长夜</h2>"
+        + "".join(f"<p>{para}</p>" for _ in range(300))
+        + "</body></html>"
+    )
+    container = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+        '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+        'media-type="application/oebps-package+xml"/></rootfiles></container>'
+    )
+    opf = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">'
+        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        "<dc:identifier id=\"uid\">urn:uuid:tap-epub</dc:identifier>"
+        "<dc:title>点按测试</dc:title><dc:language>zh</dc:language></metadata>"
+        '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+        '<item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest>'
+        '<spine><itemref idref="c1"/></spine></package>'
+    )
+    nav = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+        "<head><title>目录</title></head><body><nav epub:type=\"toc\"><ol>"
+        '<li><a href="ch1.xhtml">第一章 长夜</a></li></ol></nav></body></html>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        for name, text in (
+            ("META-INF/container.xml", container),
+            ("OEBPS/content.opf", opf),
+            ("OEBPS/nav.xhtml", nav),
+            ("OEBPS/ch1.xhtml", ch1),
+        ):
+            z.writestr(name, text, compress_type=zipfile.ZIP_STORED)
+    return buf.getvalue()
+
+
 VIDEO_B64 = base64.b64encode(open("/tmp/r4e-fixtures/tap.webm", "rb").read()).decode()
 # 夹具生成（/tmp 清理后重造；需带 libvpx 的 ffmpeg，系统 ffmpeg 缺编解码器时可用
 # imageio-ffmpeg 自带的：uv run --with imageio-ffmpeg python3 -c "import imageio_ffmpeg,subprocess;
@@ -440,6 +489,69 @@ with sync_playwright() as p:
     touch(page, ".rbpdf-scroll", "end", [[rp["x"], rp["y"] + 60]])
     page.wait_for_timeout(400)
     check("T31 快滑不触发滚屏（原生滚动让路）", status_display(page) == "-", status_display(page))
+
+    # ---------- ⑦ EPUB / Markdown 同款点按（_shared attachTapPlayback 单一实现） ----------
+    # EPUB 夹具：自造 stored zip（mock 演示书按章渲染、首章不足一屏，autoscroll 秒到末尾
+    # 自停会假红——夹具必须可滚）
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["点按.epub", "data:application/epub+zip;base64," + base64.b64encode(make_demo_epub()).decode()],
+    )
+    page.evaluate(DROP_JS, "点按.epub")
+    page.wait_for_selector(".rbepub-scroll")
+    page.wait_for_timeout(1000)  # 章节解析 + 渲染
+    re_ = page.eval_on_selector(
+        ".rbepub-scroll",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    check("T32 EPUB 初始未滚屏（显示: -）", status_display(page) == "-", status_display(page))
+    tap(page, ".rbepub-scroll", re_["x"], re_["y"])
+    page.wait_for_timeout(400)
+    check("T33 EPUB 点按正文开始滚屏（滚屏中 + 播放键高亮）",
+          status_display(page) == "滚屏中"
+          and page.evaluate("() => document.getElementById('btn-scroll').classList.contains('active')"),
+          status_display(page))
+    tap(page, ".rbepub-scroll", re_["x"], re_["y"])
+    page.wait_for_timeout(400)
+    check("T34 EPUB 再点按停止（显示: -）", status_display(page) == "-", status_display(page))
+
+    # Markdown 自定义夹具带链接：正文点按=开关，链接行点按让路原生点击不触发。
+    # 正文足够长（可滚）——短文档 autoscroll 秒到末尾自停会假红
+    MD_BODY = "\n\n".join(
+        f"第{n}段：这一段正文文字用于撑高页面，让滚屏播放有路可走，点按正文区域应当切换播放状态。"
+        for n in range(1, 100)
+    )
+    MD_B64 = base64.b64encode(
+        ("# 点按测试\n\n这是开篇一段。[跳转](#点按测试)\n\n" + MD_BODY + "\n").encode()
+    ).decode()
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["点按.md", "data:text/markdown;base64," + MD_B64],
+    )
+    page.evaluate(DROP_JS, "点按.md")
+    page.wait_for_selector(".rbmd-scroll")
+    page.wait_for_timeout(600)
+    rm = page.eval_on_selector(
+        ".rbmd-scroll",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    tap(page, ".rbmd-scroll", rm["x"], rm["y"])
+    page.wait_for_timeout(400)
+    check("T35 Markdown 点按正文开始滚屏（滚屏中）", status_display(page) == "滚屏中", status_display(page))
+    tap(page, ".rbmd-scroll", rm["x"], rm["y"])
+    page.wait_for_timeout(400)
+    check("T36 Markdown 再点按停止（显示: -）", status_display(page) == "-", status_display(page))
+    ra = page.eval_on_selector(
+        ".rbmd-body a",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    tap(page, ".rbmd-body a", ra["x"], ra["y"])
+    page.wait_for_timeout(400)
+    check("T37 链接行点按不触发滚屏（交互元素让路原生点击）",
+          status_display(page) == "-", status_display(page))
 
     check("T27 移动上下文零页面错误", not errors, errors)
 

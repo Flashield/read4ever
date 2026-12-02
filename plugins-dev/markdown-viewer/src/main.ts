@@ -4,6 +4,7 @@ import { marked } from "marked";
 import type { MenuItemDef } from "../../../src/dropdown";
 import type { PluginOpenContext, PluginViewInstance, Read4EverPlugin } from "../../../src/plugins/types";
 import { decodeText } from "../../_shared/decode";
+import { attachTapPlayback } from "../../_shared/tap-playback";
 import { baseOf, dirOf, resolveUnder } from "../../_shared/paths";
 import { sanitizeTree } from "../../_shared/sanitize";
 import { readTheme, watchTheme } from "../../_shared/theme";
@@ -103,6 +104,7 @@ class MarkdownView implements PluginViewInstance {
     bar.appendChild(btnOutline);
     host.append(style, bar, this.outline, this.scroll);
     this.scroll.addEventListener("scroll", () => this.onScroll(), { passive: true });
+    attachTapPlayback(this.scroll, this.ctx); // 触屏点按=滚屏开/停（_shared 单一实现；链接行让路原生点击）
   }
 
   private applyTheme(): void {

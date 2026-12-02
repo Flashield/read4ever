@@ -6,6 +6,7 @@ import { decodeXml } from "../../_shared/decode";
 import { baseOf } from "../../_shared/paths";
 import { sanitizeTree } from "../../_shared/sanitize";
 import { readTheme, watchTheme } from "../../_shared/theme";
+import { attachTapPlayback } from "../../_shared/tap-playback";
 import { parseZip, type MiniZip } from "./minizip";
 import { parseEpub, type EpubBook } from "./opf";
 
@@ -144,6 +145,7 @@ class EpubView implements PluginViewInstance {
     this.scroll.addEventListener("keydown", (e) => this.onKey(e));
     // 链接拦截：单次挂载在滚动容器上，composedPath 穿透 shadow root（书籍样式模式）
     this.scroll.addEventListener("click", (e) => this.onContentClick(e));
+    attachTapPlayback(this.scroll, this.ctx); // 触屏点按=滚屏开/停（_shared 单一实现；链接行让路上方 click 拦截）
     host.append(style, bar, this.tocPanel, this.scroll);
   }
 

@@ -14,6 +14,7 @@ import { fullReadSizeError } from "./stream";
 import { startStreamed } from "./transport";
 import { InlineBinaryDataFactory } from "./cmaps";
 import { parsePosMap, upsertPos, POS_DEBOUNCE_MS, type PdfSavedPos } from "./positions";
+import { attachTapPlayback } from "../../_shared/tap-playback";
 
 /* 进度存档的纯逻辑具名导出：测试缝（playwright import dist 实例验证 LRU 淘汰序），
    不影响插件包语义（loader 只取 default）；实现于 ./positions */
@@ -401,44 +402,10 @@ class PdfView implements PluginViewInstance {
     host.append(style, bar, this.scroll);
     this.hostEl = host;
     host.addEventListener("keydown", this.onKey); // 挂 pane：工具栏/阅读区内焦点都能翻页
-    this.initTapPlayback();
+    attachTapPlayback(this.scroll, this.ctx); // 触屏点按=滚屏开/停（_shared 单一实现，文本层无交互元素）
     this.resizeOb = new ResizeObserver(this.onResize);
     this.resizeOb.observe(this.scroll);
     window.addEventListener("resize", this.onWinResize); // 窗口缩放回适宽（与 RO 双路汇合同一次 refit）
-  }
-
-  /* ========== 触屏：点按阅读区 = 滚屏开/停（与文字视图中央点按、媒体画面点按同语义） ========== */
-
-  /** 仅触屏挂载（platform-touch）：宿主 touch.ts 对插件视图整体让路（保插件原生点击），
-   *  文档类插件的点按由本插件自管。走 ctx.togglePlayback 宿主入口：暂停/继续与托盘、
-   *  播放联动（无边框/置顶/常亮）统一生效。选区非空时让路系统（点按塌陷选区是系统行为，
-   *  preventDefault 会杀塌陷）；快滑越位移阈值、长按 ≥500ms、双指落下均不成点按。
-   *  工具栏/密码浮层不在滚动容器内，不误触。 */
-  private initTapPlayback(): void {
-    if (!document.body.classList.contains("platform-touch")) return;
-    let sx = 0;
-    let sy = 0;
-    let st = 0;
-    this.scroll.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1) {
-        st = 0; // 第二指落下（捏合等系统手势）：不成点按
-        return;
-      }
-      const t = e.touches[0];
-      sx = t.clientX;
-      sy = t.clientY;
-      st = Date.now();
-    }, { passive: true });
-    this.scroll.addEventListener("touchend", (e) => {
-      if (!st || e.touches.length > 0) return;
-      const t = e.changedTouches[0];
-      const tap = Date.now() - st < 500 && Math.hypot(t.clientX - sx, t.clientY - sy) < 10;
-      st = 0;
-      if (!tap) return;
-      if ((window.getSelection()?.toString() ?? "").trim()) return; // 点按塌陷选区，勿抢
-      e.preventDefault(); // 识别吃掉的手势不合成鼠标事件
-      this.ctx.togglePlayback();
-    }, { passive: false });
   }
 
   /** 加密 PDF 密码输入（复用同一浮层：错误密码时 pdf.js 会再次回调，不叠框） */
