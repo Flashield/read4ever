@@ -1617,8 +1617,15 @@ export function updateUI(): void {
   setBtn("btn-on-top", topMode !== "never");
   const topBtn = document.getElementById("btn-on-top");
   if (topBtn) {
-    topBtn.innerHTML = iconHtml(ON_TOP_META[topMode].ico);
-    topBtn.title = ON_TOP_META[topMode].tip;
+    // PDF 滚屏期间插件逐帧 setStatus→updateUI：innerHTML 无条件重写会在按下与松开之间
+    // 删掉 mousedown 抓住的 use 节点，WebKitGTK 合成不出 click（播放中置顶键点不动）。
+    // 内容未变不重写，图标/提示仅在三态真正切换时重建。
+    const ico = iconHtml(ON_TOP_META[topMode].ico);
+    if (topBtn.dataset.rbIco !== ico) {
+      topBtn.innerHTML = ico;
+      topBtn.dataset.rbIco = ico;
+    }
+    if (topBtn.title !== ON_TOP_META[topMode].tip) topBtn.title = ON_TOP_META[topMode].tip;
   }
   const simpBtn = document.getElementById("btn-simp-trad");
   if (simpBtn) simpBtn.textContent = displayModeLabel().slice(0, 1);
