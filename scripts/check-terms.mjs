@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /* 误报白名单：[词, 允许出现的路径前缀（相对仓库根，/ 分隔）] */
-const ALLOWED = [];
+const ALLOWED = [
+  // mock_backend 演示书正文是小说散文，「书页」是字面书页（夹字条），与「阅读区」概念无关
+  ["书页", "src/mock_backend.ts"],
+];
 
 const glossary = readFileSync(join(root, "GLOSSARY.md"), "utf8");
 

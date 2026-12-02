@@ -638,7 +638,7 @@ async function startMkdir(dir: string): Promise<void> {
   input.addEventListener("blur", () => finish(true));
 }
 
-/** 删除两段式确认：二级菜单里再点一次「删除」才真正执行。SMB 无回收站，删除不可恢复 */
+/** 删除两段式确认：确认菜单里再点一次「删除」才真正执行。SMB 无回收站，删除不可恢复 */
 function confirmDelete(path: string, name: string, x: number, y: number): void {
   showDropdown(
     [

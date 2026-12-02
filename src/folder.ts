@@ -585,7 +585,7 @@ function menuFor(
   showDropdown(items, x, y);
 }
 
-/** 删除两段式确认：二级菜单里再点一次「删除」才真正执行 */
+/** 删除两段式确认：确认菜单里再点一次「删除」才真正执行 */
 function confirmDelete(path: string, name: string, x: number, y: number): void {
   showDropdown(
     [
