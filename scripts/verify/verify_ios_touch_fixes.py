@@ -124,6 +124,37 @@ def status_display(page):
     return page.evaluate("() => document.getElementById('status-display')?.textContent ?? ''")
 
 
+def make_demo_pdf(pages: int) -> bytes:
+    """最小合法多页 PDF（A4，每页一行文字）：PDF 夹具免外部文件，pdf.js 可直接解析。
+    页数给够让总高可滚（自动滚屏有路可走）。"""
+    objs = []
+    kids = [f"{3 + 2 * i} 0 R".encode() for i in range(pages)]
+    font_id = 3 + 2 * pages
+    objs.append((1, b"<< /Type /Catalog /Pages 2 0 R >>"))
+    objs.append((2, b"<< /Type /Pages /Kids [" + b" ".join(kids) + b"] /Count "
+                 + str(pages).encode() + b" >>"))
+    for i in range(pages):
+        pid, cid = 3 + 2 * i, 4 + 2 * i
+        objs.append((pid, (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                           f"/Contents {cid} 0 R /Resources << /Font << /F1 {font_id} 0 R >> >> >>").encode()))
+        stream = f"BT /F1 24 Tf 60 780 Td (Page {i + 1}) Tj ET".encode()
+        objs.append((cid, b"<< /Length " + str(len(stream)).encode()
+                     + b" >>\nstream\n" + stream + b"\nendstream"))
+    objs.append((font_id, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"))
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = {}
+    for num, body in objs:
+        offsets[num] = len(out)
+        out += f"{num} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref_at = len(out)
+    n = max(offsets) + 1
+    out += f"xref\n0 {n}\n".encode() + b"0000000000 65535 f \n"
+    for num in sorted(offsets):
+        out += f"{offsets[num]:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {n} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n".encode()
+    return bytes(out)
+
+
 VIDEO_B64 = base64.b64encode(open("/tmp/r4e-fixtures/tap.webm", "rb").read()).decode()
 # 夹具生成（/tmp 清理后重造；需带 libvpx 的 ffmpeg，系统 ffmpeg 缺编解码器时可用
 # imageio-ffmpeg 自带的：uv run --with imageio-ffmpeg python3 -c "import imageio_ffmpeg,subprocess;
@@ -379,6 +410,37 @@ with sync_playwright() as p:
           not page.evaluate("() => document.body.classList.contains('fs-immersive')")
           and page.evaluate("() => document.getElementById('menu-drawer').classList.contains('hidden')"))
 
+    # ---------- ⑥ PDF 阅读区点按 = 滚屏开/停（文档类插件自管点按：宿主 touch.ts 对插件视图整体让路） ----------
+    page.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["点按.pdf", "data:application/pdf;base64," + base64.b64encode(make_demo_pdf(5)).decode()],
+    )
+    page.evaluate(DROP_JS, "点按.pdf")
+    page.wait_for_selector(".rbpdf-scroll")
+    page.wait_for_timeout(1500)  # 等解析 + 首屏页渲染
+    rp = page.eval_on_selector(
+        ".rbpdf-scroll",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    check("T28 打开 PDF：初始未滚屏（显示: -）", status_display(page) == "-", status_display(page))
+    tap(page, ".rbpdf-scroll", rp["x"], rp["y"])
+    page.wait_for_timeout(400)
+    check("T29 点按阅读区开始滚屏（滚屏中 + 播放键高亮）",
+          status_display(page) == "滚屏中"
+          and page.evaluate("() => document.getElementById('btn-scroll').classList.contains('active')"),
+          status_display(page))
+    tap(page, ".rbpdf-scroll", rp["x"], rp["y"])
+    page.wait_for_timeout(400)
+    check("T30 再点按停止（显示: -）", status_display(page) == "-", status_display(page))
+    # 快滑（位移越阈值）= 原生滚动，不成点按不触发
+    touch(page, ".rbpdf-scroll", "start", [[rp["x"], rp["y"]]])
+    for dy in (4, 12, 30, 60):
+        touch(page, ".rbpdf-scroll", "move", [[rp["x"], rp["y"] + dy]])
+    touch(page, ".rbpdf-scroll", "end", [[rp["x"], rp["y"] + 60]])
+    page.wait_for_timeout(400)
+    check("T31 快滑不触发滚屏（原生滚动让路）", status_display(page) == "-", status_display(page))
+
     check("T27 移动上下文零页面错误", not errors, errors)
 
     # ================================================================
@@ -405,6 +467,24 @@ with sync_playwright() as p:
     page2.wait_for_timeout(400)
     check("D4 Esc 退出沉浸",
           not page2.evaluate("() => document.body.classList.contains('fs-immersive')"))
+    # 桌面零变化：PDF 点按播放仅触屏挂载（platform-touch 门控），鼠标点阅读区不滚屏
+    page2.evaluate(
+        "([n, d]) => window.__RB_MOCK_SETFILE__(n, d)",
+        ["桌面.pdf", "data:application/pdf;base64," + base64.b64encode(make_demo_pdf(3)).decode()],
+    )
+    page2.evaluate(DROP_JS, "桌面.pdf")
+    page2.wait_for_selector(".rbpdf-scroll")
+    page2.wait_for_timeout(1200)
+    rd = page2.eval_on_selector(
+        ".rbpdf-scroll",
+        """e => { const b = e.getBoundingClientRect();
+             return {x: b.x + b.width / 2, y: b.y + b.height / 2}; }""",
+    )
+    tap(page2, ".rbpdf-scroll", rd["x"], rd["y"])
+    page2.wait_for_timeout(400)
+    check("D5 桌面合成点按不触发滚屏（触屏门控零变化）",
+          page2.evaluate("() => document.getElementById('status-display')?.textContent") == "-",
+          page2.evaluate("() => document.getElementById('status-display')?.textContent"))
 
     browser.close()
 
