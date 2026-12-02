@@ -107,7 +107,17 @@ uv run --with pillow -- python3 -I scripts/verify/verify_icon.py   # 第 7 项�
 ## 构建
 
 ```bash
+# 桌面端 构建
 npm run tauri build
+# iOS 构建
+npm run tauri ios build
+```
+
+## 安装产物
+
+```bash
+# iOS USB 安装
+xcrun devicectl device install app --device <device-id> <产物路径>
 ```
 
 ## 结构

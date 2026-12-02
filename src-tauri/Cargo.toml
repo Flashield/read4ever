@@ -1,6 +1,6 @@
 [package]
 name = "Read4Ever"
-version = "26.11.24"
+version = "26.12.2"
 description = "My Reading Apps"
 authors = ["Flashield"]
 edition = "2024"

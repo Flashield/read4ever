@@ -31,3 +31,6 @@ plugins-dev/*/dist/
 # iOS 工程（票 12）：xcuserstate/DerivedData（xcuserdata/build/Externals 由 gen/apple/.gitignore 排）
 src-tauri/gen/apple/**/*.xcuserstate
 src-tauri/gen/apple/DerivedData/
+
+# 图标原型工作目录（一次性草稿：样稿/生成脚本；成品图标已生成入库，仓库文档注明其未跟踪定位）
+src-tauri/icons/PROTOTYPE_*
